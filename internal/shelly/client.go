@@ -269,16 +269,42 @@ func (c *Client) getStatusOnceWithPriority(
 		return status, err
 	}
 
-	if err := json.NewDecoder(
-		io.LimitReader(resp.Body, maxResponseBodyBytes),
-	).Decode(&status); err != nil {
-		return status, fmt.Errorf(
-			"decode Shelly status response: %w",
-			err,
+	// Read at most one byte beyond the configured limit so an oversized
+	// response cannot be mistaken for a complete, valid JSON object.
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBodyBytes+1))
+	if err != nil {
+		return status, fmt.Errorf("read Shelly status response: %w", err)
+	}
+
+	return decodeSwitchStatus(body, tool.SwitchID)
+}
+
+// decodeSwitchStatus rejects incomplete, oversized, or contradictory Shelly
+// responses instead of silently interpreting omitted JSON fields as false/0.
+// Unknown fields remain allowed for compatibility across firmware versions.
+func decodeSwitchStatus(body []byte, expectedID int) (SwitchStatus, error) {
+	if len(body) > maxResponseBodyBytes {
+		return SwitchStatus{}, fmt.Errorf("shelly status response exceeds %d bytes", maxResponseBodyBytes)
+	}
+
+	var response struct {
+		ID     *int  `json:"id"`
+		Output *bool `json:"output"`
+	}
+	if err := json.Unmarshal(body, &response); err != nil {
+		return SwitchStatus{}, fmt.Errorf("decode Shelly status response: %w", err)
+	}
+	if response.ID == nil || response.Output == nil {
+		return SwitchStatus{}, errors.New("shelly status response missing id or output")
+	}
+	if *response.ID != expectedID {
+		return SwitchStatus{}, fmt.Errorf(
+			"shelly status response switch ID %d does not match requested ID %d",
+			*response.ID, expectedID,
 		)
 	}
 
-	return status, nil
+	return SwitchStatus{ID: *response.ID, Output: *response.Output}, nil
 }
 
 func (c *Client) Set(ctx context.Context, tool config.Tool, on bool) error {

@@ -356,6 +356,11 @@ func (s *Server) handlePutConfig(
 		return
 	}
 
+	if request.Tools == nil {
+		http.Error(w, "invalid config: tools must be an array (use [] for none)", http.StatusBadRequest)
+		return
+	}
+
 	current := s.store.ConfigSnapshot()
 	updated := buildUpdatedConfig(current, request)
 
@@ -978,6 +983,14 @@ func originMatchesRequest(
 
 	if parsedOrigin.Scheme != "http" &&
 		parsedOrigin.Scheme != "https" {
+		return false
+	}
+
+	if parsedOrigin.Opaque != "" || parsedOrigin.User != nil ||
+		parsedOrigin.Path != "" || parsedOrigin.RawPath != "" ||
+		parsedOrigin.RawQuery != "" || parsedOrigin.ForceQuery ||
+		parsedOrigin.Fragment != "" || parsedOrigin.RawFragment != "" ||
+		strings.ContainsAny(origin, "?#") {
 		return false
 	}
 

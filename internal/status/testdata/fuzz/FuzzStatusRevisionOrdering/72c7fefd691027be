@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("\x00\x00ddddddddddddddddddddddddddddddddddddddddd\x86\x86\x01\x01\x00\xe99\x00dddddddddddddddddddddddddddddddddddddddd\xbbz\xe4Ǩ\xa5\xa2>\x05\x82k\x8d {\xfc\xdd]M*\xf9\xba0\x844\x95\xbe{]\xac@\x1bddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddtddddddddddddddddddddddddddddddddddddddddddlllllddddddddddddddddddd\x00\x00\x80\x00dddddddddddddddd\x00\x00\x02\x00ddddddddddddddddddddddddddddddddddddddd\x00\x00\xff\x00\xaf")

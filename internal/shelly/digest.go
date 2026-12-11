@@ -192,12 +192,38 @@ func parseDigestChallenge(header string) map[string]string {
 
 		key = strings.ToLower(strings.TrimSpace(key))
 		value = strings.TrimSpace(value)
-		value = strings.Trim(value, `"`)
-
-		result[key] = value
+		decoded, ok := decodeDigestChallengeValue(value)
+		if !ok {
+			continue
+		}
+		result[key] = decoded
 	}
 
 	return result
+}
+
+// HTTP quoted-string values use quoted-pair escaping, not Go string escapes.
+// Decode only a complete quoted value; malformed parameter values are ignored.
+func decodeDigestChallengeValue(value string) (string, bool) {
+	if !strings.HasPrefix(value, `"`) {
+		return value, !strings.ContainsAny(value, `"\`)
+	}
+	if len(value) < 2 || value[len(value)-1] != '"' {
+		return "", false
+	}
+	value = value[1 : len(value)-1]
+	var result strings.Builder
+	result.Grow(len(value))
+	for i := 0; i < len(value); i++ {
+		if value[i] == '\\' {
+			i++
+			if i == len(value) {
+				return "", false
+			}
+		}
+		result.WriteByte(value[i])
+	}
+	return result.String(), true
 }
 
 func splitDigestHeader(s string) []string {

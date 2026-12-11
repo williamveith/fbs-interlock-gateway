@@ -1,0 +1,5 @@
+go test fuzz v1
+string("POST")
+string("localhost:18090")
+string("hTtp://LOCALHOST:18090")
+string("same\xe9gr-oin")

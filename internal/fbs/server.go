@@ -104,7 +104,7 @@ func (s *Server) handleFBSRequest(w http.ResponseWriter, r *http.Request, tool c
 
 	if r.Method != http.MethodGet {
 		log.Printf(
-			"tool=%s rejected_method method=%s path=%s",
+			"tool=%q rejected_method method=%q path=%q",
 			tool.InterlockName,
 			r.Method,
 			r.URL.Path,
@@ -115,7 +115,7 @@ func (s *Server) handleFBSRequest(w http.ResponseWriter, r *http.Request, tool c
 
 	if r.URL.RawQuery != "" {
 		log.Printf(
-			"tool=%s rejected_query path=%s query=%s",
+			"tool=%q rejected_query path=%q query=%q",
 			tool.InterlockName,
 			r.URL.Path,
 			r.URL.RawQuery,
@@ -136,7 +136,7 @@ func (s *Server) handleFBSRequest(w http.ResponseWriter, r *http.Request, tool c
 
 	default:
 		log.Printf(
-			"tool=%s rejected_path path=%s",
+			"tool=%q rejected_path path=%q",
 			tool.InterlockName,
 			r.URL.Path,
 		)
@@ -242,7 +242,7 @@ func loggingMiddleware(next http.Handler) http.Handler {
 		}
 
 		log.Printf(
-			"FBS_OUT method=%s url=%s remote=%s status=%d duration=%s body=%q",
+			"FBS_OUT method=%q url=%q remote=%q status=%d duration=%q body=%q",
 			r.Method,
 			r.URL.String(),
 			r.RemoteAddr,
@@ -266,7 +266,7 @@ func logFBSRequest(tool config.Tool, r *http.Request) {
 	}
 
 	log.Printf(
-		"FBS_IN tool=%s method=%s url=%s proto=%s host=%s remote=%s user_agent=%q content_type=%q accept=%q auth_present=%t body=%q",
+		"FBS_IN tool=%q method=%q url=%q proto=%q host=%q remote=%q user_agent=%q content_type=%q accept=%q auth_present=%t body=%q",
 		tool.InterlockName,
 		r.Method,
 		r.URL.String(),

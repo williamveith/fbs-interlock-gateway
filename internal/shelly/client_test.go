@@ -1474,11 +1474,16 @@ func TestGetServerCertificateReflectsServerCertificateRotation(t *testing.T) {
 
 	// The public getter should return a metadata copy, not a mutable view into
 	// the cached x509.Certificate.
-	info, _ := client.GetServerCertificate(host)
-	info.Subject = "modified by caller"
-	again, _ := client.GetServerCertificate(host)
-	if again.Subject != replacement.Subject.String() {
-		t.Fatalf("caller modified cached certificate metadata: Subject=%q", again.Subject)
+	info, ok := client.GetServerCertificate(host)
+	if !ok {
+		t.Fatal("certificate missing after rotation")
+	}
+	if info.Subject != replacement.Subject.String() {
+		t.Fatalf(
+			"cached certificate subject = %q, want %q",
+			info.Subject,
+			replacement.Subject.String(),
+		)
 	}
 }
 

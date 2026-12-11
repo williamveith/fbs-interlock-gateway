@@ -334,33 +334,45 @@ ON CONFLICT(singleton) DO UPDATE SET
 		}
 	}
 
+	// Reserve identities for retained names across the entire incoming set
+	// before falling back to matching ports. Otherwise a new name using an
+	// existing port can steal an ID belonging to a surviving (moved) tool.
+	assigned := make(map[int]existingTool, len(cfg.Tools))
+	usedIDs := make(map[int64]bool, len(cfg.Tools))
+
+	for index, tool := range cfg.Tools {
+		key := strings.ToLower(strings.TrimSpace(tool.InterlockName))
+		if nameCount[key] != 1 {
+			continue
+		}
+		if item, ok := byName[key]; ok && !usedIDs[item.id] {
+			assigned[index] = item
+			usedIDs[item.id] = true
+		}
+	}
+
+	for index, tool := range cfg.Tools {
+		if _, matched := assigned[index]; matched {
+			continue
+		}
+		if item, ok := byPort[tool.Port]; ok && !usedIDs[item.id] {
+			assigned[index] = item
+			usedIDs[item.id] = true
+		}
+	}
+
 	for index, tool := range cfg.Tools {
 		createdAt := now
-		var preservedID *int64
-		key := strings.ToLower(strings.TrimSpace(tool.InterlockName))
-		if nameCount[key] == 1 {
-			if item, ok := byName[key]; ok {
-				id := item.id
-				preservedID = &id
-				createdAt = item.createdAt
-			}
-		}
-		if preservedID == nil {
-			if item, ok := byPort[tool.Port]; ok {
-				id := item.id
-				preservedID = &id
-				createdAt = item.createdAt
-			}
-		}
-
-		if preservedID == nil {
-			id := nextID
+		id := nextID
+		if item, matched := assigned[index]; matched {
+			id = item.id
+			createdAt = item.createdAt
+		} else {
 			nextID++
-			preservedID = &id
 		}
 
 		protocol := config.ToolProtocol(tool)
-		if err := insertTool(tx, *preservedID, index, tool, protocol, createdAt, now); err != nil {
+		if err := insertTool(tx, id, index, tool, protocol, createdAt, now); err != nil {
 			return err
 		}
 	}
