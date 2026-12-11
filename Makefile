@@ -229,6 +229,12 @@ else
 SHA256SUM := sha256sum
 endif
 
+# ================
+# TESTING PARAMS
+# ================
+FUZZ_TIME ?= 180s
+FUZZ_PARALLEL ?= 4
+
 .PHONY: \
 	run \
 	fmt \
@@ -939,12 +945,28 @@ govulncheck:
 	go tool govulncheck ./...
 
 fuzz:
-	go test ./internal/fbs -run='^$$' -fuzz=FuzzFBSRequestHandling -fuzztime=180s -fuzzminimizetime=0
-	go test ./internal/shelly -run='^$$' -fuzz=FuzzDigestChallenge -fuzztime=180s -fuzzminimizetime=0
-	go test ./internal/updateauth -run='^$$' -fuzz=FuzzParseSignedChecksum -fuzztime=180s -fuzzminimizetime=0
-	go test ./internal/admin -run='^$$' -fuzz=FuzzAdminConfigPut -fuzztime=180s -fuzzminimizetime=0
-	go test ./internal/admin -run='^$$' -fuzz=FuzzAdminPasswordSemantics -fuzztime=180s -fuzzminimizetime=0
-	go test ./internal/admin -run='^$$' -fuzz=FuzzAdminRequestProtection -fuzztime=180s -fuzzminimizetime=0
+	go test ./internal/updateauth -run='^$$' -fuzz=FuzzParseSignedChecksum -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/updateauth -run='^$$' -fuzz=FuzzVerifySignedUpdate -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/shelly -run='^$$' -fuzz=FuzzDigestChallenge -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/shelly -run='^$$' -fuzz=FuzzDigestQuotedChallenge -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/shelly -run='^$$' -fuzz=FuzzDecodeSwitchStatus -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/shelly -run='^$$' -fuzz=FuzzShellyHTTPStatus -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/shelly -run='^$$' -fuzz=FuzzRPCURL -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/fbs -run='^$$' -fuzz=FuzzFBSRequestHandling -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/fbs -run='^$$' -fuzz=FuzzFBSHTTPWire -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/status -run='^$$' -fuzz=FuzzStatusRevisionOrdering -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/configstore -run='^$$' -fuzz=FuzzConfigStoreTransactions -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/admin -run='^$$' -fuzz=FuzzAdminConfigPut -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/admin -run='^$$' -fuzz=FuzzAdminPasswordSemantics -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/admin -run='^$$' -fuzz=FuzzAdminRequestProtection -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/admin -run='^$$' -fuzz=FuzzAdminPasswordsAcrossPortChanges -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/admin -run='^$$' -fuzz=FuzzAdminConfigGetOmitsPasswords -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/config -run='^$$' -fuzz=FuzzConfigValidation -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/config -run='^$$' -fuzz=FuzzConfigValidateTool -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/config -run='^$$' -fuzz=FuzzConfigCloneIsolation -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/config -run='^$$' -fuzz=FuzzConfigYAMLLoad -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/applog -run='^$$' -fuzz=FuzzTruncateLogRecord -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/applog -run='^$$' -fuzz=FuzzLogArchiveWriteExport -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 
 verify: fmt-check tidy-check vet staticcheck test-race scripts-check shellcheck build-check govulncheck
 

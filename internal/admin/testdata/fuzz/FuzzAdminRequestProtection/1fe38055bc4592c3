@@ -1,0 +1,5 @@
+go test fuzz v1
+string("POST")
+string("localhost:18090")
+string("http://localhost:18090#")
+string("same-origin")

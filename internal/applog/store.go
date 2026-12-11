@@ -484,13 +484,18 @@ func (s *Store) listLogFiles() ([]logFileInfo, error) {
 
 	files := make([]logFileInfo, 0, len(entries))
 	for _, entry := range entries {
-		if entry.IsDir() || !isManagedLogName(entry.Name()) {
+		// Do not follow symlinks during export/retention discovery. These
+		// directory entries are not archive files, even if named log-*.log.
+		if entry.IsDir() || entry.Type()&os.ModeSymlink != 0 || !isManagedLogName(entry.Name()) {
 			continue
 		}
 
 		info, err := entry.Info()
 		if err != nil {
 			return nil, fmt.Errorf("stat application log %q: %w", entry.Name(), err)
+		}
+		if !info.Mode().IsRegular() {
+			continue
 		}
 
 		files = append(files, logFileInfo{

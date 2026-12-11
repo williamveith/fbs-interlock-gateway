@@ -2,100 +2,178 @@ package admin
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/williamveith/fbs-interlock-gateway/internal/config"
+	statusstore "github.com/williamveith/fbs-interlock-gateway/internal/status"
 )
 
 const maxAdminFuzzInputBytes = 64 << 10
 
-// FuzzAdminConfigPut exercises the externally controlled JSON accepted by
-// PUT /api/config. It intentionally uses the in-memory fake store from
-// server_test.go, so fuzzing cannot modify a real configuration or contact a
-// Shelly device.
+func newFuzzAdminServer(store *fuzzValidatingStore) *Server {
+	return New("127.0.0.1:0", store, fakeStatusClient{}, statusstore.New(store.ConfigSnapshot(), store.SafeOutput()), nil)
+}
+
+// fuzzValidatingStore has the same validation/commit boundary as the gateway's
+// UpdateConfig: syntactically valid JSON is not necessarily a valid config.
+// Unlike fakeConfigStore, it cannot "persist" an invalid configuration.
+type fuzzValidatingStore struct {
+	cfg             config.Config
+	attempted       config.Config
+	updateCalls     int
+	committed       bool
+	failPersistence bool
+}
+
+func (s *fuzzValidatingStore) ConfigSnapshot() config.Config { return config.Clone(s.cfg) }
+func (s *fuzzValidatingStore) SafeOutput() bool              { return config.SafeOutput(s.cfg) }
+func (s *fuzzValidatingStore) UpdateConfig(updated config.Config) error {
+	s.updateCalls++
+	config.ApplyDefaults(&updated)
+	updated = config.Clone(updated)
+	s.attempted = updated
+	if err := config.Validate(updated); err != nil {
+		return err
+	}
+	if s.failPersistence {
+		return errors.New("simulated persistence failure")
+	}
+	s.cfg = updated
+	s.committed = true
+	return nil
+}
+
+// FuzzAdminConfigPut exercises the actual config handler and a validation-aware
+// in-memory store. It verifies that invalid/oversized/multiple JSON values and
+// invalid configurations never commit, and valid updates survive normalization.
 func FuzzAdminConfigPut(f *testing.F) {
 	seeds := [][]byte{
 		[]byte(`{"bind":"127.0.0.1","defaults":{},"tools":[]}`),
-		[]byte(`{"bind":" 127.0.0.1 ","defaults":{"timeout_ms":3000,"safe_state_on_error":"off"},"tools":[{"interlock_name":" EQU-TEST-01 ","ip":" 192.0.2.10 ","protocol":" HTTPS ","port":8081,"switch_id":0,"enabled":true}]}`),
+		[]byte(`{"bind":" 127.0.0.1 ","defaults":{"timeout_ms":3000,"safe_state_on_error":"off"},"tools":[{"interlock_name":" TOOL-1 ","ip":" 192.0.2.10 ","protocol":" HTTP ","port":8081,"switch_id":0,"enabled":true}]}`),
+		[]byte(`{"bind":"127.0.0.1","defaults":{"shelly_tls":{"server_ca_file":"ca.pem","client_cert_file":"client.pem","client_key_file":"key.pem"}},"tools":[{"interlock_name":"TLS","ip":"example.test","protocol":"https","port":8981,"switch_id":1,"enabled":true}]}`),
+		[]byte(`{"bind":"127.0.0.1","defaults":{},"tools":[{"interlock_name":"A","ip":"a.test","port":8081},{"interlock_name":"B","ip":"b.test","port":8081}]}`),
+		[]byte(`{"bind":"127.0.0.1","defaults":{},"tools":[{"interlock_name":"A","ip":"a.test","port":8080}]}`),
+		[]byte(`{"bind":"127.0.0.1","defaults":{},"tools":[{"interlock_name":"A","ip":"a.test","port":8081,"protocol":"https"}]}`),
 		[]byte(`{"bind":"127.0.0.1","defaults":{},"tools":[],"unknown":true}`),
 		[]byte(`{"bind":"127.0.0.1","defaults":{},"tools":[]} {}`),
-		[]byte(`{"bind":`),
-		[]byte(`null`),
-		[]byte(`[]`),
-		{},
+		[]byte(`{"bind":"127.0.0.1","defaults":{},"tools":[]} trailing`),
+		[]byte(`{"bind":"127.0.0.1","defaults":{},"tools":[],"tools":[]}`),
+		[]byte(`{"bind":`), []byte(`null`), []byte(`[]`), {},
 	}
-
 	for _, seed := range seeds {
 		f.Add(seed)
 	}
 
 	f.Fuzz(func(t *testing.T, body []byte) {
+		// The fuzz harness stays fast; a separate deterministic test covers the
+		// actual 1 MiB request-size boundary.
 		if len(body) > maxAdminFuzzInputBytes {
 			t.Skip()
 		}
-
-		store := &fakeConfigStore{}
-		server := newTestAdminServer(
-			"127.0.0.1:0",
-			store,
-			fakeStatusClient{},
-			nil,
-		)
-
-		request := httptest.NewRequest(
-			http.MethodPut,
-			"/api/config",
-			bytes.NewReader(body),
-		)
+		store := &fuzzValidatingStore{cfg: config.Config{Bind: "before", Tools: []config.Tool{}}}
+		server := newFuzzAdminServer(store)
+		request := httptest.NewRequest(http.MethodPut, "/api/config", bytes.NewReader(body))
 		response := httptest.NewRecorder()
-
 		server.handleConfig(response, request)
 
-		if got := response.Header().Get("Cache-Control"); got == "" {
-			t.Fatal("admin config response omitted Cache-Control")
+		if got := response.Header().Get("Cache-Control"); got != "no-store, max-age=0" {
+			t.Fatalf("Cache-Control = %q", got)
 		}
-		if got := response.Header().Get("Pragma"); got == "" {
-			t.Fatal("admin config response omitted Pragma")
+		if got := response.Header().Get("Pragma"); got != "no-cache" {
+			t.Fatalf("Pragma = %q", got)
+		}
+		if store.updateCalls > 1 {
+			t.Fatalf("UpdateConfig called %d times", store.updateCalls)
 		}
 
 		switch response.Code {
 		case http.StatusOK:
-			if store.updateCalls != 1 {
-				t.Fatalf(
-					"successful PUT called UpdateConfig %d times, want 1",
-					store.updateCalls,
-				)
+			if store.updateCalls != 1 || !store.committed {
+				t.Fatal("successful save did not commit exactly once")
 			}
-
+			if err := config.Validate(store.cfg); err != nil {
+				t.Fatalf("saved invalid config: %v", err)
+			}
+			if !reflect.DeepEqual(store.cfg, store.attempted) {
+				t.Fatal("persisted config does not match validated update")
+			}
 			var result map[string]bool
-			if err := json.NewDecoder(response.Body).Decode(&result); err != nil {
-				t.Fatalf("successful PUT returned invalid JSON: %v", err)
+			decoder := json.NewDecoder(response.Body)
+			if err := decoder.Decode(&result); err != nil {
+				t.Fatalf("invalid success JSON: %v", err)
 			}
-			if !result["saved"] || !result["restart_required"] {
-				t.Fatalf("unexpected successful PUT response: %#v", result)
+			if len(result) != 2 || !result["saved"] || !result["restart_required"] {
+				t.Fatalf("unexpected success response: %#v", result)
 			}
-
+			if got := response.Header().Get("Content-Type"); got != "application/json; charset=utf-8" {
+				t.Fatalf("success content type: %q", got)
+			}
 		case http.StatusBadRequest:
-			if store.updateCalls != 0 {
-				t.Fatalf(
-					"rejected JSON called UpdateConfig %d times, want 0",
-					store.updateCalls,
-				)
+			if store.committed {
+				t.Fatal("rejected request changed persisted configuration")
 			}
-
+			if !reflect.DeepEqual(store.cfg, (config.Config{Bind: "before", Tools: []config.Tool{}})) {
+				t.Fatal("rejected request mutated current configuration")
+			}
+			if store.updateCalls == 1 && config.Validate(store.attempted) == nil {
+				t.Fatal("handler rejected a valid configuration without a simulated storage error")
+			}
+			if store.updateCalls == 0 && !json.Valid(body) {
+				return
+			} // malformed JSON is expected
 		default:
-			t.Fatalf(
-				"PUT /api/config returned unexpected status %d for body %q",
-				response.Code,
-				body,
-			)
+			t.Fatalf("PUT /api/config status %d for %q", response.Code, body)
 		}
 	})
+}
+
+// Confirms a storage failure never returns HTTP 200 or alters the current
+// configuration, even when the request itself is valid.
+func TestAdminConfigPutPersistenceFailure(t *testing.T) {
+	store := &fuzzValidatingStore{cfg: config.Config{Bind: "before"}, failPersistence: true}
+	server := newFuzzAdminServer(store)
+	req := httptest.NewRequest(http.MethodPut, "/api/config", strings.NewReader(`{"bind":"127.0.0.1","tools":[]}`))
+	response := httptest.NewRecorder()
+	server.handleConfig(response, req)
+	if response.Code != http.StatusBadRequest || store.committed || store.cfg.Bind != "before" || store.updateCalls != 1 {
+		t.Fatalf("persistence failure: status=%d committed=%v cfg=%+v calls=%d", response.Code, store.committed, store.cfg, store.updateCalls)
+	}
+}
+
+func TestAdminConfigPutSizeLimit(t *testing.T) {
+	// This is deliberately a unit test rather than a large fuzz seed.
+	store := &fuzzValidatingStore{}
+	server := newFuzzAdminServer(store)
+	body := bytes.Repeat([]byte(" "), maxConfigRequestBytes+1)
+	req := httptest.NewRequest(http.MethodPut, "/api/config", bytes.NewReader(body))
+	response := httptest.NewRecorder()
+	server.handleConfig(response, req)
+	if response.Code != http.StatusBadRequest || store.updateCalls != 0 {
+		t.Fatalf("oversized request: status=%d updates=%d", response.Code, store.updateCalls)
+	}
+}
+
+func TestAdminConfigPutRejectsNullOrMissingTools(t *testing.T) {
+	for _, body := range []string{`null`, `{}`, `{"bind":"127.0.0.1"}`, `{"tools":null}`} {
+		t.Run(body, func(t *testing.T) {
+			store := &fuzzValidatingStore{cfg: config.Config{Bind: "before", Tools: []config.Tool{{InterlockName: "EXISTING", IP: "192.0.2.10", Port: 8081, Enabled: true}}}}
+			server := newFuzzAdminServer(store)
+			req := httptest.NewRequest(http.MethodPut, "/api/config", strings.NewReader(body))
+			response := httptest.NewRecorder()
+			server.handleConfig(response, req)
+			if response.Code != http.StatusBadRequest || store.updateCalls != 0 || len(store.cfg.Tools) != 1 {
+				t.Fatalf("body=%s status=%d updates=%d tools=%v", body, response.Code, store.updateCalls, store.cfg.Tools)
+			}
+		})
+	}
 }
 
 // FuzzAdminPasswordSemantics protects the most security-sensitive part of the
@@ -231,6 +309,20 @@ func FuzzAdminPasswordSemantics(f *testing.F) {
 		if *got != want {
 			t.Fatalf("password = %q, want %q", *got, want)
 		}
+		// A saved password must not alias an old/current or incoming pointer.
+		if got == storedPassword && storedPassword != nil {
+			t.Fatal("updated password aliases stored password")
+		}
+		if got == suppliedPassword && suppliedPassword != nil {
+			t.Fatal("updated password aliases incoming request")
+		}
+		*got = "mutated-after-build"
+		if storedPassword != nil && *storedPassword != currentPassword {
+			t.Fatal("mutating update changed old secret")
+		}
+		if suppliedPassword != nil && *suppliedPassword != incomingPassword {
+			t.Fatal("mutating update changed request secret")
+		}
 	})
 }
 
@@ -278,6 +370,15 @@ func FuzzAdminRequestProtection(f *testing.F) {
 	f.Add("POST", "127.0.0.1:18090", "https://evil.example", "cross-site")
 	f.Add("DELETE", "evil.example:18090", "", "")
 	f.Add("OPTIONS", "LOCALHOST:18090", "https://evil.example", "cross-site")
+	f.Add("POST", "localhost:18090", "http://localhost:18090/", "same-origin")
+	f.Add("POST", "localhost:18090", "http://localhost:18090/path", "same-origin")
+	f.Add("POST", "localhost:18090", "http://user@localhost:18090", "same-origin")
+	f.Add("POST", "localhost:18090", "http://localhost:18090?x=1", "same-origin")
+	f.Add("POST", "localhost:18090", "http://localhost:18090#fragment", "same-origin")
+	f.Add("POST", "localhost:18090", "null", "same-site")
+	f.Add("POST", "127.0.0.1:18090", "http://127.0.0.1:18090", "cross-site")
+	f.Add("POST", "localhost:18090", "http://LOCALHOST:18090", "same-origin")
+	f.Add("POST", "localhost:18090", "hTtp://LOCALHOST:18090", "same\xe9gr-oin")
 
 	f.Fuzz(func(
 		t *testing.T,
@@ -360,39 +461,110 @@ func FuzzAdminRequestProtection(f *testing.F) {
 	})
 }
 
-func adminFuzzRequestAllowed(
-	method string,
-	host string,
-	origin string,
-	secFetchSite string,
-) bool {
+// This is intentionally an independent, strict origin-format policy oracle:
+// serialized browser Origin values are scheme://authority ONLY (no URL path,
+// userinfo, fragment or query). Do not copy originMatchesRequest's url.Parse.
+func adminFuzzRequestAllowed(method, host, origin, secFetchSite string) bool {
 	normalizedHost := strings.ToLower(strings.TrimSpace(host))
-	if normalizedHost != "127.0.0.1:18090" &&
-		normalizedHost != "localhost:18090" {
+	if normalizedHost != "127.0.0.1:18090" && normalizedHost != "localhost:18090" {
 		return false
 	}
-
 	switch method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
 		return true
 	}
-
 	if strings.EqualFold(secFetchSite, "cross-site") {
 		return false
 	}
-
 	trimmedOrigin := strings.TrimSpace(origin)
 	if trimmedOrigin == "" {
 		return true
+	} // required for non-browser API clients
+	for _, prefix := range []string{"http://", "https://"} {
+		if len(trimmedOrigin) >= len(prefix) &&
+			strings.EqualFold(trimmedOrigin[:len(prefix)], prefix) {
+			return strings.EqualFold(trimmedOrigin[len(prefix):], normalizedHost)
+		}
 	}
+	return false
+}
 
-	parsedOrigin, err := url.Parse(trimmedOrigin)
-	if err != nil {
-		return false
-	}
-	if parsedOrigin.Scheme != "http" && parsedOrigin.Scheme != "https" {
-		return false
-	}
+// Verify that preserving secrets for an existing tool prioritizes the stable
+// tool name even when ports are swapped across two tools.
+func FuzzAdminPasswordsAcrossPortChanges(f *testing.F) {
+	f.Add("ONE", "TWO", "pass-one", "pass-two", true)
+	f.Add(" A ", " B ", "s3cret-a", "s3cret-b", false)
+	f.Fuzz(func(t *testing.T, firstName, secondName, firstPassword, secondPassword string, swap bool) {
+		if len(firstName)+len(secondName)+len(firstPassword)+len(secondPassword) > maxAdminFuzzInputBytes {
+			t.Skip()
+		}
+		nameA, nameB := normalizeToolName(firstName), normalizeToolName(secondName)
+		if nameA == "" || nameB == "" || nameA == nameB {
+			t.Skip()
+		}
+		current := config.Config{Tools: []config.Tool{
+			{InterlockName: firstName, Port: 8081, Password: &firstPassword},
+			{InterlockName: secondName, Port: 8082, Password: &secondPassword},
+		}}
+		portA, portB := 8081, 8082
+		if swap {
+			portA, portB = portB, portA
+		}
+		request := adminConfigRequest{Tools: []adminToolRequest{
+			{InterlockName: firstName, Port: portA},
+			{InterlockName: secondName, Port: portB},
+		}}
+		updated := buildUpdatedConfig(current, request)
+		if len(updated.Tools) != 2 || updated.Tools[0].Password == nil || updated.Tools[1].Password == nil {
+			t.Fatal("lost password during port reassignment")
+		}
+		if *updated.Tools[0].Password != firstPassword || *updated.Tools[1].Password != secondPassword {
+			t.Fatalf("passwords followed ports instead of identities: %#v", updated.Tools)
+		}
+		if updated.Tools[0].Password == current.Tools[0].Password || updated.Tools[1].Password == current.Tools[1].Password {
+			t.Fatal("secret pointers were shared")
+		}
+	})
+}
 
-	return strings.EqualFold(parsedOrigin.Host, host)
+// GET /api/config must never return actual passwords, even for unusual bytes
+// and control characters. The response contains only password_set flags.
+func FuzzAdminConfigGetOmitsPasswords(f *testing.F) {
+	f.Add([]byte("secret"))
+	f.Add([]byte{0, 1, 2, 10, 13, 34, 92, 255})
+	f.Add([]byte{})
+	f.Fuzz(func(t *testing.T, arbitrary []byte) {
+		if len(arbitrary) > 4096 {
+			t.Skip()
+		}
+		secret := "SECRET_MARKER_" + hex.EncodeToString(arbitrary) + "_END"
+		store := &fuzzValidatingStore{cfg: config.Config{Tools: []config.Tool{
+			{InterlockName: "ALPHA", IP: "192.0.2.10", Port: 8081, Password: &secret, Enabled: true},
+		}}}
+		server := newFuzzAdminServer(store)
+		request := httptest.NewRequest(http.MethodGet, "/api/config", nil)
+		response := httptest.NewRecorder()
+		server.handleConfig(response, request)
+		if response.Code != http.StatusOK {
+			t.Fatalf("GET status=%d", response.Code)
+		}
+		if bytes.Contains(response.Body.Bytes(), []byte(secret)) {
+			t.Fatal("admin GET disclosed stored password")
+		}
+		var result struct {
+			Tools []map[string]json.RawMessage `json:"tools"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		if len(result.Tools) != 1 {
+			t.Fatalf("GET tool count = %d", len(result.Tools))
+		}
+		if _, ok := result.Tools[0]["password"]; ok {
+			t.Fatal("response includes password field")
+		}
+		if string(result.Tools[0]["password_set"]) != "true" {
+			t.Fatal("expected password_set=true without secret disclosure")
+		}
+	})
 }
