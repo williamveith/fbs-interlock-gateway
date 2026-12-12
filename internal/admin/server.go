@@ -383,36 +383,11 @@ func buildUpdatedConfig(
 	current config.Config,
 	request adminConfigRequest,
 ) config.Config {
-	passwordsByPort := make(
-		map[int]*string,
-		len(current.Tools),
-	)
-
-	passwordsByName := make(
-		map[string]*string,
-		len(current.Tools),
-	)
-
-	for _, tool := range current.Tools {
-		password := cloneStringPointer(tool.Password)
-
-		passwordsByPort[tool.Port] = password
-
-		normalizedName := normalizeToolName(tool.InterlockName)
-		if normalizedName != "" {
-			passwordsByName[normalizedName] =
-				cloneStringPointer(tool.Password)
-		}
-	}
-
+	matched := matchExistingTools(current.Tools, request.Tools)
 	tools := make([]config.Tool, len(request.Tools))
 
 	for i, incoming := range request.Tools {
-		password := requestedPassword(
-			incoming,
-			passwordsByPort,
-			passwordsByName,
-		)
+		password := requestedPassword(incoming, matched[i])
 
 		tools[i] = config.Tool{
 			InterlockName: strings.TrimSpace(
@@ -439,10 +414,59 @@ func buildUpdatedConfig(
 	}
 }
 
+// matchExistingTools reserves retained names across the entire request before
+// matching ports. Each previous identity can be used at most once, even if
+// its password will be explicitly replaced or cleared.
+func matchExistingTools(
+	current []config.Tool,
+	incoming []adminToolRequest,
+) []*config.Tool {
+	byPort := make(map[int]*config.Tool, len(current))
+	byName := make(map[string]*config.Tool, len(current))
+	nameCount := make(map[string]int, len(current))
+
+	for i := range current {
+		tool := &current[i]
+		byPort[tool.Port] = tool
+		name := normalizeToolName(tool.InterlockName)
+		if name != "" {
+			byName[name] = tool
+			nameCount[name]++
+		}
+	}
+
+	matched := make([]*config.Tool, len(incoming))
+	used := make(map[*config.Tool]bool, len(current))
+
+	for i, tool := range incoming {
+		name := normalizeToolName(tool.InterlockName)
+		if nameCount[name] != 1 {
+			continue
+		}
+		if previous, ok := byName[name]; ok && !used[previous] {
+			matched[i] = previous
+			used[previous] = true
+		}
+	}
+
+	// Preserve passwords for renames only when the previous port's identity
+	// has not already been assigned to another incoming interlock.
+	for i, tool := range incoming {
+		if matched[i] != nil {
+			continue
+		}
+		if previous, ok := byPort[tool.Port]; ok && !used[previous] {
+			matched[i] = previous
+			used[previous] = true
+		}
+	}
+
+	return matched
+}
+
 func requestedPassword(
 	incoming adminToolRequest,
-	passwordsByPort map[int]*string,
-	passwordsByName map[string]*string,
+	previous *config.Tool,
 ) *string {
 	if incoming.ClearPassword {
 		return nil
@@ -452,18 +476,8 @@ func requestedPassword(
 		return cloneTrimmedStringPointer(incoming.Password)
 	}
 
-	normalizedName := normalizeToolName(
-		incoming.InterlockName,
-	)
-
-	if normalizedName != "" {
-		if password, ok := passwordsByName[normalizedName]; ok {
-			return cloneStringPointer(password)
-		}
-	}
-
-	if password, ok := passwordsByPort[incoming.Port]; ok {
-		return cloneStringPointer(password)
+	if previous != nil {
+		return cloneStringPointer(previous.Password)
 	}
 
 	return nil

@@ -960,6 +960,7 @@ fuzz:
 	go test ./internal/admin -run='^$$' -fuzz=FuzzAdminPasswordSemantics -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 	go test ./internal/admin -run='^$$' -fuzz=FuzzAdminRequestProtection -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 	go test ./internal/admin -run='^$$' -fuzz=FuzzAdminPasswordsAcrossPortChanges -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/admin -run='^$$' -fuzz=FuzzAdminPasswordsOnPortReuse -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 	go test ./internal/admin -run='^$$' -fuzz=FuzzAdminConfigGetOmitsPasswords -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 	go test ./internal/config -run='^$$' -fuzz=FuzzConfigValidation -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 	go test ./internal/config -run='^$$' -fuzz=FuzzConfigValidateTool -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
