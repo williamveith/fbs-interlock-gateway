@@ -148,6 +148,163 @@ func TestGetStatusReturnsTypedHTTPError(t *testing.T) {
 	}
 }
 
+// TestClientRejectsRedirects verifies that every RPC operation fails with the
+// original HTTP status rather than contacting or trusting a redirect target.
+func TestClientRejectsRedirects(t *testing.T) {
+	operations := []struct {
+		name string
+		run  func(*Client, config.Tool) error
+	}{
+		{"status", func(c *Client, tool config.Tool) error {
+			_, err := c.GetStatus(context.Background(), tool)
+			return err
+		}},
+		{"admin status", func(c *Client, tool config.Tool) error {
+			_, err := c.GetStatusAdmin(context.Background(), tool)
+			return err
+		}},
+		{"set on", func(c *Client, tool config.Tool) error {
+			return c.Set(context.Background(), tool, true)
+		}},
+		{"set off", func(c *Client, tool config.Tool) error {
+			return c.Set(context.Background(), tool, false)
+		}},
+		{"reboot", func(c *Client, tool config.Tool) error {
+			return c.Reboot(context.Background(), tool)
+		}},
+	}
+	destinations := []struct {
+		name     string
+		protocol string
+		location string
+		reason   string
+	}{
+		{"other host", "https", "https://other.example.test/rpc/Switch.GetStatus?id=0", "hostname changed"},
+		{"other port", "https", "https://shelly.example.test:8443/rpc/Switch.GetStatus?id=0", "port changed"},
+		{"other path", "http", "/unexpected", "RPC path changed"},
+		{"HTTPS downgrade", "https", "http://shelly.example.test/rpc/Switch.GetStatus?id=0", "HTTPS to HTTP"},
+		{"HTTPS upgrade", "http", "https://shelly.example.test/rpc/Switch.GetStatus?id=0", "HTTP to HTTPS"},
+		{"loopback", "http", "http://127.0.0.1:18090/api/config", "hostname changed"},
+		{"same URL", "http", "", "same destination"},
+	}
+	for _, code := range []int{301, 302, 303, 307, 308} {
+		for _, destination := range destinations {
+			for _, operation := range operations {
+				t.Run(fmt.Sprintf("%d/%s/%s", code, destination.name, operation.name), func(t *testing.T) {
+					client := NewClient(time.Second)
+					requests := 0
+					client.http.Transport = roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+						requests++
+						if requests > 1 {
+							t.Errorf("redirect target was contacted: %s", req.URL)
+							return nil, errors.New("unexpected redirected request")
+						}
+						location := destination.location
+						if destination.name == "same URL" {
+							location = req.URL.String()
+						}
+						return &http.Response{
+							StatusCode: code,
+							Status:     fmt.Sprintf("%d %s", code, http.StatusText(code)),
+							Header:     http.Header{"Location": {location}},
+							Body:       io.NopCloser(strings.NewReader(`{"id":0,"output":true}`)),
+							Request:    req,
+						}, nil
+					})
+					tool := config.Tool{
+						InterlockName: "REDIRECT",
+						IP:            "shelly.example.test",
+						Protocol:      destination.protocol,
+						SwitchID:      0,
+						Enabled:       true,
+					}
+					err := operation.run(client, tool)
+					if !IsHTTPStatus(err, code) {
+						t.Fatalf("expected original HTTP %d error, got %v", code, err)
+					}
+					prefix := fmt.Sprintf("HTTP %d: Unexpected redirect rejected (", code)
+					if !strings.HasPrefix(err.Error(), prefix) || !strings.Contains(err.Error(), destination.reason) {
+						t.Fatalf("unexpected redirect diagnostic: %v", err)
+					}
+					if operation.name == "status" && destination.name == "HTTPS upgrade" {
+						want := prefix + "HTTP to HTTPS)"
+						if err.Error() != want {
+							t.Fatalf("redirect error = %q, want %q", err, want)
+						}
+					}
+					if RequiresReboot(err) {
+						t.Fatal("a redirect must not trigger recovery")
+					}
+					if requests != 1 {
+						t.Fatalf("request count = %d, want 1", requests)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestRedirectDiagnosticDoesNotDiscloseDestination(t *testing.T) {
+	req, err := http.NewRequest(http.MethodGet, "http://shelly.example.test/rpc/Switch.GetStatus?id=0", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp := &http.Response{
+		StatusCode: http.StatusMovedPermanently,
+		Status:     "301 Moved Permanently",
+		Header: http.Header{
+			"Location": {"https://user:secret-password@other.example.test:8443/rpc/Switch.Set?token=secret-token"},
+		},
+		Body:    io.NopCloser(strings.NewReader("secret-body")),
+		Request: req,
+	}
+	defer resp.Body.Close()
+	err = responseHTTPError("status", resp)
+	want := "HTTP 301: Unexpected redirect rejected (HTTP to HTTPS; hostname changed; port changed; RPC path changed; RPC query changed; URL contains credentials)"
+	if !IsHTTPStatus(err, http.StatusMovedPermanently) || err.Error() != want {
+		t.Fatalf("unexpected redirect error: %v", err)
+	}
+}
+
+// Exercise a real HTTP redirect with Digest authentication and verify that
+// even the authenticated request never reaches the unintended server.
+func TestClientRejectsAuthenticatedRedirect(t *testing.T) {
+	var sourceRequests atomic.Int32
+	var destinationRequests atomic.Int32
+
+	destination := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		destinationRequests.Add(1)
+		fmt.Fprint(w, `{"id":0,"output":true}`)
+	}))
+	defer destination.Close()
+
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sourceRequests.Add(1)
+		if r.Header.Get("Authorization") == "" {
+			w.Header().Set("WWW-Authenticate", `Digest realm="shelly", nonce="nonce", algorithm=SHA-256, qop="auth"`)
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if !strings.HasPrefix(r.Header.Get("Authorization"), "Digest ") {
+			t.Error("expected a Digest authorization header")
+		}
+		http.Redirect(w, r, destination.URL+"/rpc/Switch.GetStatus?id=0", http.StatusFound)
+	}))
+	defer source.Close()
+
+	client := NewClient(time.Second)
+	_, err := client.GetStatus(context.Background(), authenticatedTestTool(source))
+	if !IsHTTPStatus(err, http.StatusFound) {
+		t.Fatalf("expected original HTTP 302 error, got %v", err)
+	}
+	if got := sourceRequests.Load(); got != 2 {
+		t.Fatalf("source request count = %d, want 2 (challenge and authenticated request)", got)
+	}
+	if got := destinationRequests.Load(); got != 0 {
+		t.Fatalf("redirect destination received %d requests, want 0", got)
+	}
+}
+
 func TestRateLimitSchedulesSingleReboot(t *testing.T) {
 	var rebootRequests atomic.Int32
 	rebootSeen := make(chan struct{}, 2)
