@@ -17,13 +17,18 @@ var ErrAdminStatusDeferred = errors.New(
 // HTTPError represents a non-2xx response returned by a Shelly RPC endpoint.
 // Callers can use errors.As or IsHTTPStatus instead of matching error strings.
 type HTTPError struct {
-	Operation  string
-	StatusCode int
-	Status     string
-	Body       string
+	Operation      string
+	StatusCode     int
+	Status         string
+	Body           string
+	RedirectReason string
 }
 
 func (e *HTTPError) Error() string {
+	if e.RedirectReason != "" {
+		return fmt.Sprintf("HTTP %d: Unexpected redirect rejected (%s)", e.StatusCode, e.RedirectReason)
+	}
+
 	operation := strings.TrimSpace(e.Operation)
 	if operation == "" {
 		operation = "request"

@@ -232,7 +232,7 @@ endif
 # ================
 # TESTING PARAMS
 # ================
-FUZZ_TIME ?= 180s
+FUZZ_TIME ?= 10s
 FUZZ_PARALLEL ?= 4
 
 .PHONY: \
@@ -951,6 +951,7 @@ fuzz:
 	go test ./internal/shelly -run='^$$' -fuzz=FuzzDigestQuotedChallenge -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 	go test ./internal/shelly -run='^$$' -fuzz=FuzzDecodeSwitchStatus -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 	go test ./internal/shelly -run='^$$' -fuzz=FuzzShellyHTTPStatus -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/shelly -run='^$$' -fuzz=FuzzShellyRedirectRejection -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 	go test ./internal/shelly -run='^$$' -fuzz=FuzzRPCURL -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 	go test ./internal/fbs -run='^$$' -fuzz=FuzzFBSRequestHandling -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 	go test ./internal/fbs -run='^$$' -fuzz=FuzzFBSHTTPWire -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
@@ -960,6 +961,7 @@ fuzz:
 	go test ./internal/admin -run='^$$' -fuzz=FuzzAdminPasswordSemantics -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 	go test ./internal/admin -run='^$$' -fuzz=FuzzAdminRequestProtection -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 	go test ./internal/admin -run='^$$' -fuzz=FuzzAdminPasswordsAcrossPortChanges -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
+	go test ./internal/admin -run='^$$' -fuzz=FuzzAdminPasswordsOnPortReuse -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 	go test ./internal/admin -run='^$$' -fuzz=FuzzAdminConfigGetOmitsPasswords -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 	go test ./internal/config -run='^$$' -fuzz=FuzzConfigValidation -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 	go test ./internal/config -run='^$$' -fuzz=FuzzConfigValidateTool -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)

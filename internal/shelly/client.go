@@ -159,6 +159,9 @@ func newClient(
 	return &Client{
 		http: &http.Client{
 			Transport: transport,
+			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
 		},
 		requestTimeout:              timeout,
 		statusRetryDelay:            statusRetryDelay,
@@ -464,6 +467,20 @@ func (c *Client) scheduleReboot(tool config.Tool, cause error) {
 }
 
 func responseHTTPError(operation string, resp *http.Response) error {
+	// Redirects are never valid Shelly RPC responses. Preserve their HTTP
+	// status but describe the rejected destination change without displaying
+	// untrusted Location values or redirect response bodies.
+	switch resp.StatusCode {
+	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther,
+		http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+		return &HTTPError{
+			Operation:      operation,
+			StatusCode:     resp.StatusCode,
+			Status:         resp.Status,
+			RedirectReason: redirectReason(resp),
+		}
+	}
+
 	body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponseBodyBytes))
 	if readErr != nil {
 		body = []byte(fmt.Sprintf("failed to read error response: %v", readErr))
@@ -474,6 +491,72 @@ func responseHTTPError(operation string, resp *http.Response) error {
 		StatusCode: resp.StatusCode,
 		Status:     resp.Status,
 		Body:       string(body),
+	}
+}
+
+// redirectReason reports only fixed descriptions, never the raw destination,
+// which might contain credentials, sensitive query values, or hostile text.
+func redirectReason(resp *http.Response) string {
+	if resp.Header.Get("Location") == "" {
+		return "missing Location header"
+	}
+	if resp.Request == nil || resp.Request.URL == nil {
+		return "original destination unavailable"
+	}
+
+	target, err := resp.Location()
+	if err != nil {
+		return "invalid Location header"
+	}
+
+	origin := resp.Request.URL
+	var changes []string
+	schemeChanged := !strings.EqualFold(origin.Scheme, target.Scheme)
+	if schemeChanged {
+		switch {
+		case strings.EqualFold(origin.Scheme, "http") && strings.EqualFold(target.Scheme, "https"):
+			changes = append(changes, "HTTP to HTTPS")
+		case strings.EqualFold(origin.Scheme, "https") && strings.EqualFold(target.Scheme, "http"):
+			changes = append(changes, "HTTPS to HTTP")
+		default:
+			changes = append(changes, "protocol changed")
+		}
+	}
+	if !strings.EqualFold(origin.Hostname(), target.Hostname()) {
+		changes = append(changes, "hostname changed")
+	}
+	// The natural change from port 80 to 443 (or vice versa) is already
+	// represented by the protocol description. Report other port changes.
+	if effectiveRedirectPort(origin) != effectiveRedirectPort(target) &&
+		(!schemeChanged || origin.Port() != "" || target.Port() != "") {
+		changes = append(changes, "port changed")
+	}
+	if origin.EscapedPath() != target.EscapedPath() {
+		changes = append(changes, "RPC path changed")
+	}
+	if origin.RawQuery != target.RawQuery || origin.ForceQuery != target.ForceQuery {
+		changes = append(changes, "RPC query changed")
+	}
+	if target.User != nil {
+		changes = append(changes, "URL contains credentials")
+	}
+	if len(changes) == 0 {
+		return "same destination"
+	}
+	return strings.Join(changes, "; ")
+}
+
+func effectiveRedirectPort(u *url.URL) string {
+	if port := u.Port(); port != "" {
+		return port
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "http":
+		return "80"
+	case "https":
+		return "443"
+	default:
+		return ""
 	}
 }
 

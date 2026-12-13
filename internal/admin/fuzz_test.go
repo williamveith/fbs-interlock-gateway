@@ -527,6 +527,108 @@ func FuzzAdminPasswordsAcrossPortChanges(f *testing.F) {
 	})
 }
 
+// FuzzAdminPasswordsOnPortReuse ensures that a retained interlock reserves
+// its previous identity before a new interlock can match the vacated port.
+func FuzzAdminPasswordsOnPortReuse(f *testing.F) {
+	f.Add("OLD", "NEW", "old-secret", "replacement", "new-secret", true, uint8(0), uint8(0))
+	f.Add(" OLD ", "NEW", "old-secret", "replacement", "new-secret", true, uint8(3), uint8(0))
+	f.Add("OLD", "NEW", "old-secret", "replacement", "new-secret", true, uint8(2), uint8(0))
+	f.Add("OLD", "NEW", "old-secret", "replacement", "new-secret", true, uint8(0), uint8(2))
+	f.Add("OLD", "NEW", "old-secret", "replacement", "new-secret", true, uint8(1), uint8(1))
+	f.Add("OLD", "NEW", "", "replacement", "new-secret", false, uint8(0), uint8(0))
+	f.Add("OLD", "NEW", "old-secret", "replacement", "new-secret", true, uint8(0), uint8(3))
+
+	f.Fuzz(func(
+		t *testing.T,
+		oldName, newName, oldSecret, replacement, newSecret string,
+		oldPasswordSet bool,
+		movedMode, newMode uint8,
+	) {
+		if len(oldName)+len(newName)+len(oldSecret)+len(replacement)+len(newSecret) > maxAdminFuzzInputBytes {
+			t.Skip()
+		}
+		oldKey := strings.ToLower(strings.TrimSpace(oldName))
+		newKey := strings.ToLower(strings.TrimSpace(newName))
+		if oldKey == "" || newKey == "" || oldKey == newKey {
+			t.Skip()
+		}
+
+		var storedPassword *string
+		if oldPasswordSet {
+			storedPassword = &oldSecret
+		}
+		current := config.Config{Tools: []config.Tool{
+			{InterlockName: oldName, Port: 8081, Password: storedPassword},
+		}}
+
+		// Exercise omitted, blank, explicit, and cleared passwords. Clearing
+		// takes precedence even if the request also supplies a password.
+		setPassword := func(tool *adminToolRequest, mode uint8, secret string) {
+			switch mode % 4 {
+			case 1:
+				blank := "  "
+				tool.Password = &blank
+			case 2:
+				tool.Password = &secret
+			case 3:
+				tool.Password = &secret
+				tool.ClearPassword = true
+			}
+		}
+		moved := adminToolRequest{InterlockName: oldKey, Port: 8083}
+		added := adminToolRequest{InterlockName: newName, Port: 8081}
+		setPassword(&moved, movedMode, replacement)
+		setPassword(&added, newMode, newSecret)
+
+		// The moved identity may retain its old password; the newly added
+		// identity must never inherit it, regardless of the request order.
+		wantMovedSet, wantMoved := expectedAdminPassword(
+			oldName, moved.InterlockName, oldSecret, replacement,
+			8081, moved.Port, oldPasswordSet, movedMode%4 == 2, moved.ClearPassword,
+		)
+		wantNewSet, wantNew := expectedAdminPassword(
+			oldName, added.InterlockName, "", newSecret,
+			8081, added.Port, false, newMode%4 == 2, added.ClearPassword,
+		)
+
+		for _, newFirst := range []bool{false, true} {
+			request := adminConfigRequest{Tools: []adminToolRequest{moved, added}}
+			movedIndex, newIndex := 0, 1
+			if newFirst {
+				request.Tools[0], request.Tools[1] = request.Tools[1], request.Tools[0]
+				movedIndex, newIndex = 1, 0
+			}
+
+			updated := buildUpdatedConfig(current, request)
+			if len(updated.Tools) != 2 {
+				t.Fatalf("updated tool count = %d, want 2", len(updated.Tools))
+			}
+			checkPassword := func(index int, wantSet bool, want string) {
+				t.Helper()
+				got := updated.Tools[index].Password
+				if !wantSet {
+					if got != nil {
+						t.Fatalf("tool %d unexpectedly has a password (newFirst=%t)", index, newFirst)
+					}
+					return
+				}
+				if got == nil || *got != want {
+					t.Fatalf("tool %d has incorrect password (newFirst=%t)", index, newFirst)
+				}
+				if got == storedPassword || got == moved.Password || got == added.Password {
+					t.Fatalf("tool %d shares a source password pointer", index)
+				}
+			}
+			checkPassword(movedIndex, wantMovedSet, wantMoved)
+			checkPassword(newIndex, wantNewSet, wantNew)
+			if movedPassword := updated.Tools[movedIndex].Password; movedPassword != nil &&
+				movedPassword == updated.Tools[newIndex].Password {
+				t.Fatal("updated interlocks share a password pointer")
+			}
+		}
+	})
+}
+
 // GET /api/config must never return actual passwords, even for unusual bytes
 // and control characters. The response contains only password_set flags.
 func FuzzAdminConfigGetOmitsPasswords(f *testing.F) {

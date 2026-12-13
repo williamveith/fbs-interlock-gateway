@@ -137,6 +137,79 @@ func FuzzShellyHTTPStatus(f *testing.F) {
 	})
 }
 
+// FuzzShellyRedirectRejection verifies that arbitrary redirect locations
+// cannot cause a second outbound request. The real HTTP client runs over a
+// transport stub, so even a failing security check cannot reach the network.
+func FuzzShellyRedirectRejection(f *testing.F) {
+	f.Add("https://other.example.test/rpc/Switch.GetStatus?id=0", uint8(1), true)
+	f.Add("http://shelly.example.test/rpc/Switch.GetStatus?id=0", uint8(0), true)
+	f.Add("https://shelly.example.test/rpc/Switch.GetStatus?id=0", uint8(4), false)
+	f.Add("//127.0.0.1:18090/api/config", uint8(3), false)
+	f.Add("/unexpected", uint8(2), false)
+	f.Add("https://shelly.example.test:8443/rpc/Switch.GetStatus?id=0", uint8(0), true)
+	f.Add("/rpc/Switch.GetStatus?id=0", uint8(1), false)
+	f.Add("", uint8(1), false)
+	f.Add("http://%zz", uint8(1), false)
+
+	f.Fuzz(func(t *testing.T, location string, rawStatus uint8, https bool) {
+		if len(location) > 4096 {
+			t.Skip()
+		}
+		codes := [...]int{301, 302, 303, 307, 308}
+		code := codes[int(rawStatus)%len(codes)]
+
+		tool := config.Tool{
+			InterlockName: "FUZZ",
+			IP:            "shelly.example.test",
+			Port:          8081,
+			SwitchID:      0,
+			Enabled:       true,
+		}
+		if https {
+			tool.Protocol = "https"
+		}
+		client := NewClient(time.Second)
+		requests := 0
+		var parseErr error
+		client.http.Transport = fuzzHTTPTransport(func(req *http.Request) (*http.Response, error) {
+			requests++
+			if requests > 1 {
+				return nil, errors.New("unexpected redirected request")
+			}
+			_, parseErr = req.URL.Parse(location)
+			return &http.Response{
+				StatusCode: code,
+				Status:     fmt.Sprintf("%d %s", code, http.StatusText(code)),
+				Header:     http.Header{"Location": {location}},
+				Body:       io.NopCloser(strings.NewReader(`{"id":0,"output":true}`)),
+				Request:    req,
+			}, nil
+		})
+
+		_, err := client.GetStatus(context.Background(), tool)
+		if err == nil {
+			t.Fatal("redirect was accepted as a successful status response")
+		}
+		if requests != 1 {
+			t.Fatalf("request count = %d, want exactly 1", requests)
+		}
+		// Malformed Location values can fail URL parsing before CheckRedirect
+		// runs; valid locations must preserve the original typed HTTP error.
+		if parseErr == nil {
+			if !IsHTTPStatus(err, code) {
+				t.Fatalf("expected original HTTP %d error, got %v", code, err)
+			}
+			prefix := fmt.Sprintf("HTTP %d: Unexpected redirect rejected (", code)
+			if !strings.HasPrefix(err.Error(), prefix) || !strings.HasSuffix(err.Error(), ")") {
+				t.Fatalf("unexpected redirect diagnostic: %v", err)
+			}
+		}
+		if RequiresReboot(err) {
+			t.Fatal("redirect must not trigger recovery")
+		}
+	})
+}
+
 func FuzzRPCURL(f *testing.F) {
 	f.Add("Switch.Set", "a&b", uint16(0), false)
 	f.Add("Switch.GetStatus", "hello world", uint16(1), true)
