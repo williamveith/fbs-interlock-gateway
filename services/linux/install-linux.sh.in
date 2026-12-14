@@ -714,13 +714,6 @@ if ! systemctl is-active --quiet "$JOURNALD_SERVICE_NAME"; then
   exit 1
 fi
 
-if ! journalctl --namespace="$JOURNAL_NAMESPACE" --flush; then
-  echo "ERROR: Gateway journal could not be flushed to persistent storage:"
-  echo "  ${JOURNAL_NAMESPACE}"
-  rollback_install
-  exit 1
-fi
-
 if ! journalctl \
   --namespace="$JOURNAL_NAMESPACE" \
   --disk-usage \
