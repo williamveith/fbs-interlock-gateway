@@ -236,6 +236,8 @@ func (c *Client) getStatus(
 
 	var lastErr error
 
+	// Each status attempt gets a fresh per-attempt timeout. The retry delay
+	// runs on the caller's context, whose deadline limits total operation duration.
 	for attempt := 1; attempt <= maxStatusAttempts; attempt++ {
 		attemptCtx, cancel := context.WithTimeout(
 			ctx,

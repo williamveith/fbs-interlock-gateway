@@ -166,10 +166,14 @@ func TestValidateRejectsDuplicatePorts(t *testing.T) {
 		validTool("tool-a", 8081, true),
 		validTool("tool-b", 8081, true),
 	}}
+	// Report tool conflicts before missing TLS settings in either mode.
+	cfg.Tools[0].Protocol = "https"
 
-	err := Validate(cfg)
-	if err == nil || !strings.Contains(err.Error(), "duplicate port 8081") {
-		t.Fatalf("Validate() error = %v, want duplicate-port error", err)
+	if err := Validate(cfg); err == nil || err.Error() != "duplicate port 8081 used by tool-a and tool-b" {
+		t.Fatalf("Validate() returned unexpected error: %v", err)
+	}
+	if err := ValidateEnabledTools(cfg); err == nil || err.Error() != "duplicate enabled port 8081 used by tool-a and tool-b" {
+		t.Fatalf("ValidateEnabledTools() returned unexpected error: %v", err)
 	}
 }
 

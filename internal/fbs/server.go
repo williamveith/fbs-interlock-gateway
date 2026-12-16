@@ -73,10 +73,9 @@ func (s *Server) RunToolServer(ctx context.Context, tool config.Tool) error {
 		Handler:           s.toolHandler(tool),
 		ReadHeaderTimeout: 2 * time.Second,
 		ReadTimeout:       3 * time.Second,
-		// Shelly operations are bounded by the Shelly client's configured
-		// end-to-end timeout. A fixed three-second WriteTimeout caused Go to
-		// abandon valid FBS responses whenever mTLS took longer than three
-		// seconds, even when defaults.timeout_ms was intentionally higher.
+		// defaults.timeout_ms is a per-attempt timeout. A fixed three-second
+		// write deadline could cut off a valid FBS response during mTLS or
+		// when a status retry extends the total operation duration.
 		WriteTimeout: 0,
 		IdleTimeout:  30 * time.Second,
 	}

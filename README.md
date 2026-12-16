@@ -624,7 +624,7 @@ FBS
 
 FBS only needs the gateway hostname and assigned gateway port. Shelly hostnames, per-tool protocols, switch IDs, credentials, certificates, and enable states remain in the local gateway configuration.
 
-The FBS server does not impose a fixed three-second response write deadline. The Shelly client's configured end-to-end timeout controls the device operation, allowing valid HTTPS and mutual-TLS requests to complete when `defaults.timeout_ms` is intentionally greater than three seconds.
+The FBS server leaves the response write deadline unset. A fixed three-second deadline could interrupt a valid response during mutual TLS or a status retry. The Shelly [per-attempt timeout](#connection-authentication-priority-and-recovery-behavior) can be longer than three seconds.
 
 ## Endpoints
 
@@ -713,7 +713,17 @@ When credentials are blank or `null`, the gateway performs the RPC without a Dig
 
 ## Connection, Authentication, Priority, and Recovery Behavior
 
-Each Shelly request attempt is bounded by `defaults.timeout_ms`. DNS, TCP connect, TLS handshake, and response-header phases are bounded within that attempt. `Switch.GetStatus` may perform one additional transient-network retry after a short delay, so a failed status operation can consume two attempt budgets plus the retry delay.
+The **per-attempt timeout** (`defaults.timeout_ms`) starts before the Shelly client requests the device slot. Waiting for the slot, DNS lookup, TCP connection, TLS handshake, authentication, and reading the response all share that budget. Digest challenges and HTTP `429` handling use the time remaining in the same attempt.
+
+The **total operation duration** for `Switch.GetStatus` can exceed one timeout. After a retryable network failure, the client waits 150 ms and starts one more attempt with a fresh timeout. When both attempts use their full budgets, the approximate duration is `2 × defaults.timeout_ms + 150` milliseconds.
+
+| Per-attempt timeout | Two full attempts plus the retry delay |
+| ---: | ---: |
+| 3 s | 6.15 s |
+| 5 s | 10.15 s |
+| 10 s | 20.15 s |
+
+These estimates exclude surrounding application overhead. Caller cancellation or an earlier deadline can end either attempt or the delay. The transient network retry applies only to status reads.
 
 Additional behavior:
 
@@ -726,10 +736,10 @@ Additional behavior:
 - the FBS operation records the authoritative result in the same shared status store used by the Admin UI
 - Digest challenges are retained in a per-device session, allowing subsequent requests to send a preemptive Authorization header with an increasing nonce count
 - digest sessions expire after 55 minutes or 30,000 nonce uses and are replaced when the device returns a new challenge
-- retryable status failures are limited to network timeouts, EOF/unexpected EOF, connection reset, connection refused, and broken-pipe conditions and are retried once after 150 milliseconds
+- retryable status failures are limited to network timeouts, EOF/unexpected EOF, connection reset, connection refused, and broken-pipe conditions
 - deprecated `net.Error.Temporary()` classification is not used
 - certificate validation errors, caller cancellation/deadline completion, and Admin deferrals are not retried
-- HTTP `429 Too Many Requests` waits two seconds and retries once
+- HTTP `429 Too Many Requests` triggers a two-second wait and one retry if the attempt still has time remaining
 - a persistent HTTP `429` or an HTTP `423 Locked` schedules one controlled `Shelly.Reboot` request
 - reboot recovery uses a 500-millisecond device reboot delay, suppresses duplicate in-flight attempts, and enforces a five-minute per-device cooldown
 - response and error bodies are bounded to 4 KiB
@@ -927,7 +937,7 @@ Admin status probes use a distinct low-priority Shelly operation:
 - the FBS status or command result updates the same shared row the Admin probe was attempting to refresh
 - Digest nonce use and relay operations remain serialized because only one actual Shelly RPC is active per device
 
-This keeps Admin fleet verification responsive without allowing it to consume the FBS request timeout budget.
+FBS requests take priority over Admin probes. The time it takes a canceled probe to release the device slot counts toward the FBS per-attempt timeout.
 
 ## Admin Server Protections
 
@@ -1230,7 +1240,7 @@ Create a starter YAML configuration for first-run/local initialization:
 make init-config
 ```
 
-The target preserves an existing local `config.yaml`. The generated starter uses a five-second Shelly request-attempt timeout and relative TLS paths that work with the installed layout on every supported platform. If `defaults.timeout_ms` is omitted from an existing configuration, the runtime default remains three seconds:
+The target preserves an existing local `config.yaml`. The generated starter uses a five-second per-attempt timeout for Shelly requests and relative TLS paths that work with the installed layout on every supported platform. If `defaults.timeout_ms` is omitted from an existing configuration, the runtime default remains three seconds.
 
 ```yaml
 bind: 0.0.0.0
@@ -1295,7 +1305,7 @@ When any TLS path is populated, the gateway initializes its TLS client from thos
 | Field | Purpose |
 | --- | --- |
 | `bind` | Address used by FBS-facing listeners. Use `0.0.0.0` to listen on all interfaces. |
-| `defaults.timeout_ms` | Timeout applied to each Shelly request attempt. The generated starter uses `5000` milliseconds; an omitted value defaults to `3000` milliseconds at runtime. A retried status operation can use a second attempt plus the 150-millisecond retry delay. |
+| `defaults.timeout_ms` | Shelly per-attempt timeout in milliseconds. The generated starter uses `5000`. The runtime default is `3000`. See [total operation duration for status retries](#connection-authentication-priority-and-recovery-behavior). |
 | `defaults.safe_state_on_error` | State reported when an interlock cannot be reached. Usually `off`. |
 | `defaults.shelly_tls.server_ca_file` | CA certificate used to verify HTTPS Shelly server certificates. |
 | `defaults.shelly_tls.client_cert_file` | Gateway client certificate presented to HTTPS Shellies. |

@@ -25,6 +25,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/williamveith/fbs-interlock-gateway/internal/config"
@@ -1141,6 +1142,40 @@ type timeoutTestError struct{}
 func (timeoutTestError) Error() string   { return "temporary timeout" }
 func (timeoutTestError) Timeout() bool   { return true }
 func (timeoutTestError) Temporary() bool { return true }
+
+func TestGetStatusPerAttemptTimeout(t *testing.T) {
+	for _, tc := range []struct {
+		name                        string
+		callerTimeout, wantDuration time.Duration
+		wantAttempts                int
+	}{
+		{"two full attempts", 10 * time.Second, 6150 * time.Millisecond, 2},
+		{"deadline during retry delay", 3100 * time.Millisecond, 3100 * time.Millisecond, 1},
+		{"deadline during second attempt", 4 * time.Second, 4 * time.Second, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				client := NewClient(3 * time.Second)
+				attempts := 0
+				client.http.Transport = roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+					attempts++
+					<-req.Context().Done()
+					return nil, req.Context().Err()
+				})
+				ctx, cancel := context.WithTimeout(t.Context(), tc.callerTimeout)
+				defer cancel()
+				start := time.Now()
+				_, err := client.GetStatus(ctx, config.Tool{IP: "device.test"})
+				if !errors.Is(err, context.DeadlineExceeded) {
+					t.Fatalf("GetStatus() error = %v, want deadline exceeded", err)
+				}
+				if elapsed := time.Since(start); elapsed != tc.wantDuration || attempts != tc.wantAttempts {
+					t.Fatalf("got %d attempts in %v, want %d in %v", attempts, elapsed, tc.wantAttempts, tc.wantDuration)
+				}
+			})
+		})
+	}
+}
 
 func TestGetStatusRetriesTransientTransportFailure(t *testing.T) {
 	client := NewClient(time.Second)
