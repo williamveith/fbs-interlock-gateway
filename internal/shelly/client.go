@@ -1,6 +1,7 @@
 package shelly
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -25,6 +26,8 @@ import (
 
 const (
 	maxResponseBodyBytes = 4096
+	switchSetMethod      = "Switch.Set"
+	rebootMethod         = "Shelly.Reboot"
 
 	authenticationThrottleDelay = 2 * time.Second
 	maxAuthenticationAttempts   = 6
@@ -272,14 +275,24 @@ func (c *Client) getStatusOnceWithPriority(
 		return status, err
 	}
 
-	// Read at most one byte beyond the configured limit so an oversized
-	// response cannot be mistaken for a complete, valid JSON object.
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBodyBytes+1))
+	body, err := readRPCResponse(resp.Body, "status")
 	if err != nil {
-		return status, fmt.Errorf("read Shelly status response: %w", err)
+		return status, err
 	}
-
 	return decodeSwitchStatus(body, tool.SwitchID)
+}
+
+// Read one extra byte to distinguish a complete response at the limit from
+// a valid JSON prefix followed by more data.
+func readRPCResponse(r io.Reader, operation string) ([]byte, error) {
+	body, err := io.ReadAll(io.LimitReader(r, maxResponseBodyBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("read Shelly %s response: %w", operation, err)
+	}
+	if len(body) > maxResponseBodyBytes {
+		return nil, fmt.Errorf("shelly %s response exceeds %d bytes", operation, maxResponseBodyBytes)
+	}
+	return body, nil
 }
 
 // decodeSwitchStatus rejects incomplete, oversized, or contradictory Shelly
@@ -316,7 +329,7 @@ func (c *Client) Set(ctx context.Context, tool config.Tool, on bool) error {
 
 	requestURL, err := rpcURL(
 		tool,
-		"Switch.Set",
+		switchSetMethod,
 		url.Values{
 			"id": []string{strconv.Itoa(tool.SwitchID)},
 			"on": []string{strconv.FormatBool(on)},
@@ -338,7 +351,19 @@ func (c *Client) Set(ctx context.Context, tool config.Tool, on bool) error {
 		return err
 	}
 
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBodyBytes))
+	body, err := readRPCResponse(resp.Body, "set")
+	if err != nil {
+		return err
+	}
+	// was_on describes the previous state, not independent confirmation of the new output.
+	var result struct {
+		WasOn *bool           `json:"was_on"`
+		Error json.RawMessage `json:"error"`
+		Code  json.RawMessage `json:"code"`
+	}
+	if json.Unmarshal(body, &result) != nil || result.WasOn == nil || result.Error != nil || result.Code != nil {
+		return errors.New("invalid Shelly Switch.Set acknowledgment")
+	}
 	return nil
 }
 
@@ -348,7 +373,7 @@ func (c *Client) Reboot(ctx context.Context, tool config.Tool) error {
 
 	requestURL, err := rpcURL(
 		tool,
-		"Shelly.Reboot",
+		rebootMethod,
 		url.Values{
 			"delay_ms": []string{strconv.FormatInt(rebootDelay.Milliseconds(), 10)},
 		},
@@ -367,7 +392,13 @@ func (c *Client) Reboot(ctx context.Context, tool config.Tool) error {
 		return responseHTTPError("reboot", resp)
 	}
 
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBodyBytes))
+	body, err := readRPCResponse(resp.Body, "reboot")
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(bytes.Trim(body, " \r\n\t"), []byte("null")) {
+		return errors.New("invalid Shelly.Reboot acknowledgment")
+	}
 	return nil
 }
 
@@ -790,6 +821,12 @@ func (c *Client) sendGET(
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
 	if err != nil {
 		return nil, err
+	}
+
+	if req.URL.Path == "/rpc/"+switchSetMethod || req.URL.Path == "/rpc/"+rebootMethod {
+		// These GETs mutate state. An empty, non-rewindable body prevents
+		// net/http from replaying them after a reused connection fails.
+		req.Body = io.NopCloser(strings.NewReader(""))
 	}
 
 	if authorization != "" {

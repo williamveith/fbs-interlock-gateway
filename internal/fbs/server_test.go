@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/williamveith/fbs-interlock-gateway/internal/config"
 	"github.com/williamveith/fbs-interlock-gateway/internal/shelly"
@@ -368,5 +369,26 @@ func TestShellySetFailureReturnsAndRecordsConfiguredSafeState(
 	row := sharedStatus.Snapshot()[0]
 	if row.Connected || row.Output || row.Error != "set failed" {
 		t.Fatalf("shared failure status = %#v", row)
+	}
+}
+
+func TestIncompleteSetAcknowledgmentRecordsFailure(t *testing.T) {
+	device := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "64")
+		w.Write([]byte(`{"was_on":false}`))
+	}))
+	defer device.Close()
+	tool := testTool()
+	tool.IP = device.Listener.Addr().String()
+	server, store := newTestServer(false, shelly.NewClient(time.Second))
+	store.RecordSuccess(tool, true, store.NextRevision())
+	res := httptest.NewRecorder()
+	server.handleFBSRequest(res, httptest.NewRequest(http.MethodGet, "/on", nil), tool)
+	if res.Code != http.StatusOK || res.Body.String() != string(fbsOff) {
+		t.Fatalf("unexpected FBS fallback: %d %s", res.Code, res.Body)
+	}
+	row := store.Snapshot()[0]
+	if row.Connected || row.Output || row.Error == "" {
+		t.Fatalf("expected disconnected fallback, got %+v", row)
 	}
 }

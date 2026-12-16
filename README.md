@@ -895,6 +895,8 @@ Fleet workers write each successful or failed device result directly into the sh
 
 The shared store uses monotonically increasing revisions. A slow manual refresh that started earlier cannot overwrite a newer FBS result that completed later.
 
+The gateway requires a complete 2xx response of at most 4096 bytes. `Switch.Set` must return a JSON object with a Boolean `was_on` (the previous state). `Shelly.Reboot` must return JSON `null`. An interrupted or invalid acknowledgment leaves the outcome unknown. The gateway does not replay the command in response to that uncertainty. For a failed set, FBS receives the configured fallback and Admin records a communication failure.
+
 A successful `/on` or `/off` result represents the state accepted by `Switch.Set`. Use **Refresh Status** when an independent `Switch.GetStatus` verification is required.
 
 ## FBS-Priority Scheduling
