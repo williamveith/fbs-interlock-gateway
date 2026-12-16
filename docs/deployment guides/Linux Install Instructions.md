@@ -858,7 +858,7 @@ which executes:
 /opt/fbs-interlock-gateway/update.sh
 ```
 
-The timer is an hourly release check.
+The hourly release check and manual updates use `flock` from util-linux to prevent concurrent runs.
 
 ## Update behavior
 
@@ -872,14 +872,16 @@ The updater:
 6. Exits without downloading or restarting when the installed executable already matches.
 7. Downloads the candidate binary only when the authenticated checksum differs.
 8. Verifies the candidate SHA-256 and version metadata and rejects authenticated downgrades.
-9. Stops the gateway before replacing a required binary.
+9. Verifies the staged replacement and stops the gateway only if it was active.
 10. Backs up the installed executable and, when present, the authoritative `/var/lib/fbs-interlock-gateway/gateway.sqlite3`.
 11. Installs and re-verifies the replacement executable.
-12. Restarts the gateway and waits for the Admin API.
+12. Restarts a previously active gateway and waits for the Admin API.
 13. Verifies that the SQLite database still exists and is non-empty.
 14. Restores both the previous executable and previous SQLite database when replacement, startup, Admin health validation, or database validation fails.
 
-The updater does not intentionally replace the YAML rollback mirror or installed TLS files:
+If maintenance fails after shutdown, the updater attempts to restore the previous service state. A failed update reports failure even after a successful rollback. If recovery also fails, preserve the reported backups and inspect the service logs before retrying. A power interruption or forced termination can require manual recovery.
+
+The updater leaves the YAML rollback mirror and installed TLS files unchanged:
 
 - `/etc/fbs-interlock-gateway/config.yaml`
 - `server-ca.crt`

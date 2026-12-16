@@ -1869,9 +1869,10 @@ download candidate
     +-> authenticated downgrade is rejected
     |
     v
-backup -> install/stage -> verify installed SHA
+stage and verify -> record prior state -> stop -> verify backups -> replace and verify
     |
-    +-> restart/health failure -> rollback
+    +-> failure before replacement -> resume prior service state
+    +-> failure after replacement -> restore previous files and service state
 ```
 
 The updaters do not require GitHub CLI, Cosign, GPG, OpenSSL, or another signature-verification package on deployed hosts. Ed25519 verification is performed by the already-installed gateway executable using Go's standard-library implementation and the embedded update-trust public key.
@@ -1880,9 +1881,13 @@ Because the current executable is the trust anchor, the signed-update updater re
 
 Equal semantic versions are permitted when their bytes differ, allowing an authenticated release to repair a locally modified or corrupted binary. Lower semantic versions are rejected automatically.
 
+Recovery is armed before stopping the gateway, including during log maintenance. The updater starts and checks the gateway only if it was running before maintenance (loaded on macOS). A failed update still returns an error after successful recovery. If the replacement attempted startup, rollback restores the previous SQLite files, including any journal, before starting the previous executable. A failed recovery reports where to find the retained backups. Check service state and logs before retrying.
+
+These handlers run in the updater process. Power loss or forcible process termination can still require manual recovery. Existing installations need the regenerated updater scripts. A binary-only update leaves the installed scripts unchanged.
+
 ## Linux
 
-The generated systemd timer runs after boot and then hourly.
+The generated systemd timer runs after boot and then hourly. The Linux updater uses `flock` from util-linux to serialize timer and manual runs.
 
 The Linux updater:
 
@@ -1894,9 +1899,9 @@ The Linux updater:
 6. downloads the candidate binary only when the authenticated SHA differs
 7. verifies the candidate SHA against the authenticated checksum
 8. reads current and candidate `-version` metadata and rejects stable-SemVer downgrades
-9. stops the gateway and backs up both the installed executable and the authoritative `gateway.sqlite3` when present
+9. stages and verifies the replacement, then stops the active gateway and verifies the executable and SQLite backups
 10. installs and re-hashes the final executable
-11. restarts the service, waits for the Admin API, and requires a non-empty SQLite database
+11. restarts a previously active service, waits for the Admin API, and requires a non-empty SQLite database
 12. restores the previous executable and database when installation or post-update health/database validation fails
 
 Inspect or disable the timer:
@@ -1927,9 +1932,9 @@ Each run:
 6. skips the executable download when the SHA already matches
 7. verifies the candidate SHA, Windows PE format, and AMD64 machine type
 8. reads current and candidate version metadata and rejects authenticated downgrades
-9. preserves the existing executable ACL, creates a timestamped executable backup, and backs up `gateway.sqlite3` plus its ACL when the database exists
-10. stages the replacement and verifies the staged/final executable hashes
-11. restarts the gateway task and waits for the Admin API and database health checks
+9. stages and verifies the candidate and preserves the existing executable ACL
+10. stops a running gateway task, verifies the executable and SQLite backups, and installs and verifies the replacement
+11. restarts a previously running task and waits for the Admin API and database health checks
 12. restores the previous executable/ACL and SQLite database/ACL when post-update validation fails
 13. rotates `gateway.log` and `gateway-error.log` when either reaches 10 MiB
 
@@ -1955,13 +1960,13 @@ Each run:
 6. hashes the installed binary and skips the candidate download when it already matches and no log maintenance is required
 7. verifies the candidate SHA and Mach-O architecture
 8. reads current and candidate version metadata and rejects authenticated downgrades
-9. creates a timestamped executable backup and stages the replacement
-10. verifies the staged and final installed binary hashes
-11. restarts the gateway only when needed and waits for the Admin API health check
-12. restores the previous binary when installation or health validation fails
+9. stages and verifies the replacement before unloading a loaded gateway
+10. verifies backups of the previous binary and SQLite files, installs the replacement and checks its hash
+11. reloads a previously loaded gateway and checks the Admin API and database
+12. restores the previous binary and any affected database files on failure
 13. rotates `gateway.log` and `gateway-error.log` when either reaches 10 MiB
 
-The macOS updater does not intentionally replace `gateway.sqlite3`, `config.yaml`, or TLS identity files. The macOS installer separately includes `gateway.sqlite3` in its installation rollback snapshot.
+The macOS updater leaves `config.yaml` and TLS identity files unchanged. The macOS installer separately includes `gateway.sqlite3` in its installation rollback snapshot.
 
 macOS retains up to 30 numbered gzip archives per gateway log.
 

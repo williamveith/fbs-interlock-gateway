@@ -783,13 +783,15 @@ The updater:
 6. Exits without downloading the binary when the authenticated checksum already matches and logs do not need rotation.
 7. Downloads the matching `darwin-arm64` or `darwin-amd64` release only when needed.
 8. Verifies the downloaded checksum, Mach-O architecture, and version metadata and rejects authenticated downgrades.
-9. Creates a timestamped backup of the installed binary.
-10. Stops the gateway only when it was loaded before maintenance.
+9. Stages and verifies the replacement.
+10. Unloads a previously loaded gateway and verifies backups of the installed binary and SQLite files.
 11. Installs and verifies the new binary.
-12. Restarts the gateway and waits for the Admin API.
-13. Restores the previous binary when the post-update health check fails.
+12. Reloads a previously loaded gateway and validates Admin and database readiness.
+13. Restores the previous binary and SQLite files if the new gateway fails validation.
 
-The updater does not intentionally replace `gateway.sqlite3`, the YAML rollback mirror, or installed TLS files. The Admin API health check confirms that the updated process successfully opened its configured SQLite database before the update is accepted.
+If maintenance fails after shutdown, the updater attempts to restore the previous service state. A failed update reports failure even after a successful rollback. If recovery also fails, preserve the reported backups and inspect the service logs before retrying. A power interruption or forced termination can require manual recovery.
+
+The updater leaves the YAML rollback mirror and installed TLS files unchanged. The Admin API health check confirms that the updated process successfully opened its configured SQLite database before the update is accepted.
 
 Installation-time rollback is separate: `install.sh` backs up and restores `gateway.sqlite3` when a new local installation fails validation.
 

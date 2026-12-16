@@ -820,15 +820,17 @@ The updater:
 7. Downloads the release executable only when the authenticated checksum differs.
 8. Verifies the downloaded SHA-256 checksum and amd64 PE format.
 9. Runs the downloaded executable with `-version` and rejects authenticated downgrades.
-10. Backs up the current executable and, when a replacement is required, the authoritative `gateway.sqlite3` plus its original ACL.
-11. Stops the gateway task only when replacement or log maintenance requires it.
+10. Stages and verifies a replacement before stopping a running gateway task.
+11. For binary updates, verifies backups of the current executable and SQLite files with their ACLs.
 12. Rotates oversized gateway logs.
-13. Stages and verifies the replacement executable.
-14. Starts the gateway task.
+13. Installs and verifies the replacement executable.
+14. Starts the gateway task only if it was running before maintenance.
 15. Waits for the Admin API and verifies that the SQLite database remains present and non-empty.
 16. Restores both the previous executable and previous SQLite database/ACL when the post-update health or database check fails.
 
-The updater does not intentionally replace the YAML rollback mirror or installed TLS files:
+If maintenance fails after shutdown, the updater attempts to restore the previous service state. A failed update reports failure even after a successful rollback. If recovery also fails, preserve the reported backups and inspect the service logs before retrying. A power interruption or forced termination can require manual recovery.
+
+The updater leaves the YAML rollback mirror and installed TLS files unchanged:
 
 - `config.yaml`
 - `server-ca.crt`

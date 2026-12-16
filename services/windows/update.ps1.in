@@ -260,23 +260,41 @@ function Rotate-Log {
     New-Item -ItemType File -Path $Path -Force | Out-Null
 }
 
-function Test-GatewayTaskRegistered {
-    return ($null -ne (
-        Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-    ))
+function Test-GatewayRunning {
+    # Enumerate the root folder so a missing task is distinct from a query error.
+    $task = Get-ScheduledTask -TaskPath '\' -ErrorAction Stop |
+        Where-Object { $_.TaskName -eq $TaskName }
+    if ($null -eq $task) { return $false }
+    if ($task.State -notin 'Running', 'Ready', 'Disabled') {
+        throw "Cannot update while gateway task state is $($task.State)."
+    }
+    return ($task.State -eq 'Running')
+}
+
+function Get-GatewayProcess {
+    Get-Process -Name $AppName -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -eq $CurrentBinary }
 }
 
 function Stop-Gateway {
-    Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-
-    Get-Process -Name $AppName -ErrorAction SilentlyContinue |
-        Stop-Process -Force -ErrorAction SilentlyContinue
-
-    Start-Sleep -Seconds 1
+    if (Test-GatewayRunning) {
+        Stop-ScheduledTask -TaskName $TaskName -TaskPath '\' -ErrorAction Stop
+    }
+    for ($attempt = 0; $attempt -lt 30; $attempt++) {
+        if (-not (Test-GatewayRunning)) {
+            $process = Get-GatewayProcess
+            if (-not $process) { return }
+            if ($attempt -eq 5) {
+                $process | Stop-Process -Force -ErrorAction Stop
+            }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    throw 'Could not confirm gateway shutdown.'
 }
 
 function Start-Gateway {
-    Start-ScheduledTask -TaskName $TaskName
+    Start-ScheduledTask -TaskName $TaskName -TaskPath '\' -ErrorAction Stop
 }
 
 function Wait-ForAdminApi {
@@ -307,36 +325,65 @@ function Test-DatabaseReady {
     return ((Get-Item -LiteralPath $DatabasePath).Length -gt 0)
 }
 
-function Backup-Database {
-    param([Parameter(Mandatory)][string]$BackupPath)
-
-    if (Test-Path -LiteralPath $DatabasePath -PathType Leaf) {
-        Copy-Item -LiteralPath $DatabasePath -Destination $BackupPath -Force
-        return $true
+function Assert-GatewayReady {
+    if (-not (Wait-ForAdminApi) -or -not (Test-DatabaseReady) -or -not (Test-GatewayRunning)) {
+        throw 'Gateway startup, Admin API or database validation failed.'
     }
+}
 
-    return $false
+function Copy-VerifiedFile {
+    param([string]$Source, [string]$Destination, [string]$ExpectedHash)
+    Copy-Item -LiteralPath $Source -Destination $Destination -Force
+    if ((Get-Sha256 -Path $Destination) -ne $ExpectedHash) {
+        throw "File verification failed for $Destination"
+    }
+}
+
+function Backup-Database {
+    # A stopped SQLite database may still require its journal for recovery.
+    foreach ($suffix in '', '-journal', '-wal', '-shm') {
+        $path = "$DatabasePath$suffix"
+        if (Test-Path -LiteralPath $path) {
+            $copy = Join-Path $recoveryDirectory "gateway.sqlite3$suffix"
+            $hash = Get-Sha256 -Path $path
+            $acl = Get-Acl -LiteralPath $path
+            Copy-VerifiedFile $path $copy $hash
+            Set-Acl -LiteralPath $copy -AclObject $acl
+            $databaseFiles[$path] = @{ Copy = $copy; Hash = $hash; Acl = $acl }
+        }
+        else {
+            $databaseFiles[$path] = $null
+        }
+    }
 }
 
 function Restore-Database {
-    param(
-        [Parameter(Mandatory)][string]$BackupPath,
-        [Parameter(Mandatory)][bool]$DatabaseExisted,
-        [Security.AccessControl.FileSecurity]$OriginalAcl
-    )
-
-    Remove-Item -LiteralPath "$DatabasePath-journal" -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath "$DatabasePath-wal" -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath "$DatabasePath-shm" -Force -ErrorAction SilentlyContinue
-
-    if ($DatabaseExisted) {
-        Copy-Item -LiteralPath $BackupPath -Destination $DatabasePath -Force
-        if ($null -ne $OriginalAcl) {
-            Set-Acl -LiteralPath $DatabasePath -AclObject $OriginalAcl
+    foreach ($path in $databaseFiles.Keys) {
+        $original = $databaseFiles[$path]
+        if ($null -ne $original) {
+            Copy-VerifiedFile $original.Copy $path $original.Hash
+            Set-Acl -LiteralPath $path -AclObject $original.Acl
+        }
+        elseif (Test-Path -LiteralPath $path) {
+            Remove-Item -LiteralPath $path -Force
         }
     }
-    else {
-        Remove-Item -LiteralPath $DatabasePath -Force -ErrorAction SilentlyContinue
+}
+
+function Restore-Gateway {
+    if ($startAttempted) { Stop-Gateway }
+    if ($replacing) {
+        if ((Test-GatewayRunning) -or (Get-GatewayProcess)) {
+            throw 'Cannot restore files while the gateway is running.'
+        }
+        # A failed checksum read on the installed candidate must not prevent restoration.
+        Copy-VerifiedFile $backupPath $CurrentBinary $currentSha
+        Set-Acl -LiteralPath $CurrentBinary -AclObject $existingAcl
+        if ($startAttempted) { Restore-Database }
+    }
+    if ($wasRunning) {
+        if (-not (Test-GatewayRunning)) { Start-Gateway }
+        Assert-GatewayReady
     }
 }
 
@@ -370,12 +417,15 @@ catch {
     exit 0
 }
 
-$tempDirectory = Join-Path $env:TEMP (
-    '{0}-update-{1}' -f $AppName, [Guid]::NewGuid().ToString('N')
-)
-New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
-
+$recoveryArmed = $false
+$replacing = $false
+$startAttempted = $false
+$recoveryDirectory = $null
+$tempDirectory = $null
 try {
+    $id = [Guid]::NewGuid().ToString('N')
+    $tempDirectory = Join-Path $env:TEMP "$AppName-update-$id"
+    New-Item -ItemType Directory -Path $tempDirectory | Out-Null
     Write-Host "Checking the latest release for $AppName..."
     Write-Host 'Architecture: windows-amd64'
 
@@ -450,129 +500,74 @@ Received: $downloadedSha
             -CandidateVersion $candidateVersion
     }
 
-    $taskRegistered = Test-GatewayTaskRegistered
+    $databaseFiles = @{}
     $backupPath = $null
-    $databaseBackupPath = Join-Path $tempDirectory 'gateway.sqlite3.backup'
-    $databaseExisted = Test-Path -LiteralPath $DatabasePath -PathType Leaf
-    $databaseAcl = $null
-    if ($databaseExisted) {
-        $databaseAcl = Get-Acl -LiteralPath $DatabasePath
-    }
-    $existingAcl = Get-Acl -LiteralPath $CurrentBinary
-
     if ($updateRequired) {
+        $existingAcl = Get-Acl -LiteralPath $CurrentBinary
         $timestamp = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ')
-        $backupPath = Join-Path $InstallDirectory "$AppName.exe.backup.$timestamp"
+        $backupPath = "$CurrentBinary.backup.$timestamp"
+        if (Test-Path -LiteralPath $backupPath) { throw "Backup already exists: $backupPath" }
+        $recoveryDirectory = Join-Path $InstallDirectory ".update-$id"
+        New-Item -ItemType Directory -Path $recoveryDirectory | Out-Null
+        $stagedPath = Join-Path $recoveryDirectory 'candidate.exe'
+        Copy-VerifiedFile $downloadPath $stagedPath $expectedSha
+        Set-Acl -LiteralPath $stagedPath -AclObject $existingAcl
+    }
+
+    $wasRunning = Test-GatewayRunning
+    if (-not $wasRunning -and (Get-GatewayProcess)) {
+        throw 'Gateway is running outside its scheduled task. Maintenance cancelled.'
+    }
+    $recoveryArmed = $true
+    if ($wasRunning) { Stop-Gateway }
+
+    if ($updateRequired) {
         Write-Host "Backing up the current executable: $backupPath"
-        Copy-Item -LiteralPath $CurrentBinary -Destination $backupPath -Force
+        Copy-VerifiedFile $CurrentBinary $backupPath $currentSha
+        Set-Acl -LiteralPath $backupPath -AclObject $existingAcl
+        Backup-Database
     }
 
-    if ($taskRegistered) {
-        Write-Host 'Stopping the gateway...'
-        Stop-Gateway
-    }
+    if ($rotateGatewayLog) { Rotate-Log -Path $gatewayLog }
+    if ($rotateGatewayErrorLog) { Rotate-Log -Path $gatewayErrorLog }
 
     if ($updateRequired) {
-        Write-Host 'Backing up the authoritative SQLite database...'
-        [void](Backup-Database -BackupPath $databaseBackupPath)
-    }
-
-    if ($rotateGatewayLog) {
-        Write-Host 'Rotating gateway.log...'
-        Rotate-Log -Path $gatewayLog
-    }
-
-    if ($rotateGatewayErrorLog) {
-        Write-Host 'Rotating gateway-error.log...'
-        Rotate-Log -Path $gatewayErrorLog
-    }
-
-    if ($updateRequired) {
-        Write-Host 'Installing the latest executable...'
-        $stagedPath = "$CurrentBinary.new"
-        Copy-Item -LiteralPath $downloadPath -Destination $stagedPath -Force
-
-        $stagedSha = Get-Sha256 -Path $stagedPath
-        if ($stagedSha -ne $expectedSha) {
-            Remove-Item -LiteralPath $stagedPath -Force -ErrorAction SilentlyContinue
-
-            if ($taskRegistered) {
-                Start-Gateway
-            }
-
-            throw @"
-The staged executable checksum is incorrect.
-Expected: $expectedSha
-Received: $stagedSha
-"@
-        }
-
-        [IO.File]::Replace($stagedPath, $CurrentBinary, $null, $true)
+        $replacing = $true
+        [IO.File]::Replace($stagedPath, $CurrentBinary, [NullString]::Value, $true)
         Set-Acl -LiteralPath $CurrentBinary -AclObject $existingAcl
-
-        $installedSha = Get-Sha256 -Path $CurrentBinary
-        if ($installedSha -ne $expectedSha) {
-            Write-Warning 'The installed executable checksum is incorrect.'
-
-            if ($backupPath -and (Test-Path -LiteralPath $backupPath -PathType Leaf)) {
-                Write-Warning 'Rolling back to the previous executable.'
-                Copy-Item -LiteralPath $backupPath -Destination $CurrentBinary -Force
-                Set-Acl -LiteralPath $CurrentBinary -AclObject $existingAcl
-            }
-
-            if ($taskRegistered) {
-                Start-Gateway
-            }
-
-            throw @"
-Installed executable checksum mismatch.
-Expected: $expectedSha
-Received: $installedSha
-"@
+        if ((Get-Sha256 -Path $CurrentBinary) -ne $expectedSha) {
+            throw 'Installed executable checksum mismatch.'
         }
-
-        Write-Host 'Installed executable checksum verified.'
     }
 
-    if ($taskRegistered) {
-        Write-Host 'Starting the gateway...'
+    if ($wasRunning) {
+        $startAttempted = $true
         Start-Gateway
-
-        $adminReady = Wait-ForAdminApi
-        $databaseReady = Test-DatabaseReady
-
-        if (-not $adminReady -or -not $databaseReady) {
-            Write-Warning 'The gateway failed its post-update health/database check.'
-            Stop-Gateway
-
-            if ($backupPath -and (Test-Path -LiteralPath $backupPath -PathType Leaf)) {
-                Write-Warning 'Rolling back to the previous executable and SQLite database.'
-                Copy-Item -LiteralPath $backupPath -Destination $CurrentBinary -Force
-                Set-Acl -LiteralPath $CurrentBinary -AclObject $existingAcl
-                Restore-Database `
-                    -BackupPath $databaseBackupPath `
-                    -DatabaseExisted $databaseExisted `
-                    -OriginalAcl $databaseAcl
-            }
-
-            Start-Gateway
-            [void](Wait-ForAdminApi)
-            throw 'The update was rolled back because the Admin API did not become ready.'
-        }
+        Assert-GatewayReady
     }
-
-    if ($updateRequired) {
-        Write-Host 'Update complete.'
-    }
-    else {
-        Write-Host 'Log maintenance complete; the executable was unchanged.'
-    }
-
-    if (-not $taskRegistered) {
-        Write-Host 'The gateway task was not registered, so it was not started.'
-    }
+    $recoveryArmed = $false
+    Write-Host "Maintenance complete. Gateway previously running: $wasRunning"
 }
 finally {
-    Remove-Item -LiteralPath $tempDirectory -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $LockDirectory -Recurse -Force -ErrorAction SilentlyContinue
+    try {
+        if ($recoveryArmed) {
+            Write-Warning 'Maintenance failed. Recovering the previous gateway state.'
+            Restore-Gateway
+            $recoveryArmed = $false
+            Write-Host 'Previous gateway state restored.'
+        }
+    }
+    catch {
+        Write-Warning "Recovery failed. Check executable backup '$backupPath' and recovery directory '$recoveryDirectory'."
+        throw
+    }
+    finally {
+        if (-not $recoveryArmed -and $recoveryDirectory) {
+            Remove-Item -LiteralPath $recoveryDirectory -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        if ($tempDirectory) {
+            Remove-Item -LiteralPath $tempDirectory -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        Remove-Item -LiteralPath $LockDirectory -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }

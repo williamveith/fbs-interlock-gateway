@@ -4,6 +4,7 @@ set -euo pipefail
 APP="@APP@"
 INSTALL_DIR="@MACOS_INSTALL_DIR@"
 LOG_DIR="@MACOS_LOG_DIR@"
+DB_PATH="@MACOS_DB_PATH@"
 SERVICE_USER="@MACOS_SERVICE_USER@"
 SERVICE_GROUP="@MACOS_SERVICE_GROUP@"
 LAUNCHD_LABEL="@MACOS_LAUNCHD_LABEL@"
@@ -74,12 +75,13 @@ if ! mkdir "$LOCK_DIR" 2>/dev/null; then
   exit 0
 fi
 
-TMP_DIR="$(mktemp -d)"
+TMP_DIR=""
 cleanup() {
-  rm -rf "$TMP_DIR"
+  if [[ -n "$TMP_DIR" ]]; then rm -rf "$TMP_DIR"; fi
   rmdir "$LOCK_DIR" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
+TMP_DIR="$(mktemp -d)"
 
 lowercase() {
   tr '[:upper:]' '[:lower:]'
@@ -107,22 +109,43 @@ stable_semver_key() {
     "$((10#${BASH_REMATCH[3]}))"
 }
 
-job_loaded() {
-  launchctl print "system/${LAUNCHD_LABEL}" >/dev/null 2>&1
-}
-
-stop_gateway() {
-  if job_loaded; then
-    launchctl bootout system "$PLIST_PATH" >/dev/null 2>&1 ||
-      launchctl bootout "system/${LAUNCHD_LABEL}" >/dev/null 2>&1 ||
-      true
+gateway_state() {
+  if launchctl print "system/${LAUNCHD_LABEL}" >/dev/null 2>&1; then
+    echo active
+  else
+    # launchd reports an unknown service as 113 (or ESRCH).
+    case "$?" in
+      113|3) echo inactive ;;
+      *) echo "Cannot determine LaunchDaemon state." >&2; return 1 ;;
+    esac
   fi
 }
 
+stop_gateway() {
+  launchctl bootout system "$PLIST_PATH" ||
+    launchctl bootout "system/${LAUNCHD_LABEL}" || return 1
+  local attempt
+  for ((attempt=0; attempt<30; attempt++)); do
+    if [[ "$(gateway_state)" == inactive ]]; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+
+stop_after_start() {
+  local state
+  state="$(gateway_state)" || return 1
+  if [[ "$state" == active ]]; then stop_gateway; fi
+}
+
 start_gateway() {
-  launchctl enable "system/${LAUNCHD_LABEL}" >/dev/null 2>&1 || true
+  # RunAtLoad starts the job. Avoid killing that process during database startup.
   launchctl bootstrap system "$PLIST_PATH"
-  launchctl kickstart -k "system/${LAUNCHD_LABEL}"
+}
+
+stage_binary() {
+  install -o root -g wheel -m 0755 "${TMP_DIR}/${ASSET}" "$1"
+  xattr -d com.apple.quarantine "$1" >/dev/null 2>&1 || true
 }
 
 wait_for_admin() {
@@ -323,107 +346,16 @@ if [[ "$UPDATE_REQUIRED" == true ]]; then
   fi
 fi
 
-WAS_LOADED=false
-if job_loaded; then
-  WAS_LOADED=true
-fi
-
-BACKUP=""
-if [[ "$UPDATE_REQUIRED" == true ]]; then
-  BACKUP="${INSTALL_DIR}/${APP}.backup.$(date -u +%Y%m%dT%H%M%SZ)"
-  echo "Backing up current binary:"
-  echo "  $BACKUP"
-  cp -a "$CURRENT_BIN" "$BACKUP"
-fi
-
-if [[ "$WAS_LOADED" == true ]]; then
-  echo "Stopping the gateway..."
-  stop_gateway
-fi
-
-if [[ "$ROTATE_STDOUT" == true ]]; then
-  echo "Rotating gateway.log..."
-  rotate_log "$LOG_DIR/gateway.log"
-fi
-
-if [[ "$ROTATE_STDERR" == true ]]; then
-  echo "Rotating gateway-error.log..."
-  rotate_log "$LOG_DIR/gateway-error.log"
-fi
-
-if [[ "$UPDATE_REQUIRED" == true ]]; then
-  echo "Installing latest binary..."
-  install \
-    -o root \
-    -g wheel \
-    -m 0755 \
-    "${TMP_DIR}/${ASSET}" \
-    "${CURRENT_BIN}.new"
-
-  STAGED_SHA="$(sha256_file "${CURRENT_BIN}.new")"
-  if [[ "$STAGED_SHA" != "$EXPECTED_SHA" ]]; then
-    echo "ERROR: Staged installed binary checksum is incorrect."
-    echo "Expected: $EXPECTED_SHA"
-    echo "Received: $STAGED_SHA"
-    rm -f "${CURRENT_BIN}.new"
-
-    if [[ "$WAS_LOADED" == true ]]; then
-      start_gateway || true
-    fi
-
-    exit 1
+rotate_gateway_logs() {
+  if [[ "$ROTATE_STDOUT" == true ]]; then
+    echo "Rotating gateway.log..."
+    rotate_log "$LOG_DIR/gateway.log"
   fi
 
-  mv -f "${CURRENT_BIN}.new" "$CURRENT_BIN"
-  xattr -d com.apple.quarantine "$CURRENT_BIN" >/dev/null 2>&1 || true
-
-  INSTALLED_SHA="$(sha256_file "$CURRENT_BIN")"
-  if [[ "$INSTALLED_SHA" != "$EXPECTED_SHA" ]]; then
-    echo "ERROR: Installed binary checksum is incorrect."
-    echo "Expected: $EXPECTED_SHA"
-    echo "Received: $INSTALLED_SHA"
-    echo "Rolling back to previous binary..."
-
-    install \
-      -o root \
-      -g wheel \
-      -m 0755 \
-      "$BACKUP" \
-      "$CURRENT_BIN"
-
-    if [[ "$WAS_LOADED" == true ]]; then
-      start_gateway || true
-    fi
-
-    exit 1
+  if [[ "$ROTATE_STDERR" == true ]]; then
+    echo "Rotating gateway-error.log..."
+    rotate_log "$LOG_DIR/gateway-error.log"
   fi
+}
 
-  echo "Installed binary checksum verified."
-fi
-
-if [[ "$WAS_LOADED" == true ]]; then
-  echo "Starting the gateway..."
-
-  if ! start_gateway || ! wait_for_admin; then
-    echo "ERROR: Gateway failed its post-update health check."
-    stop_gateway
-
-    if [[ -n "$BACKUP" && -f "$BACKUP" ]]; then
-      echo "Rolling back to the previous binary..."
-      install -o root -g wheel -m 0755 "$BACKUP" "$CURRENT_BIN"
-    fi
-
-    start_gateway || true
-    exit 1
-  fi
-fi
-
-if [[ "$UPDATE_REQUIRED" == true ]]; then
-  echo "Update complete."
-else
-  echo "Log maintenance complete; the binary was unchanged."
-fi
-
-if [[ "$WAS_LOADED" == false ]]; then
-  echo "The gateway was not loaded before maintenance and was not started."
-fi
+# The build appends services/update-lifecycle.sh.in here.
