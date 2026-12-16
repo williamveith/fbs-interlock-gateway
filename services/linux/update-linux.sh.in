@@ -5,7 +5,6 @@ APP="@APP@"
 INSTALL_DIR="@INSTALL_DIR@"
 STATE_DIR="/var/lib/${APP}"
 DB_PATH="${STATE_DIR}/gateway.sqlite3"
-DB_BACKUP="${STATE_DIR}/gateway.sqlite3.update-backup"
 SERVICE_NAME="${APP}.service"
 ADMIN_STATUS_URL="http://127.0.0.1:18090/api/status"
 REPO="williamveith/fbs-interlock-gateway"
@@ -54,33 +53,35 @@ wait_for_admin() {
   return 1
 }
 
-restore_database() {
-  rm -f "${DB_PATH}-journal" "${DB_PATH}-wal" "${DB_PATH}-shm"
-
-  if [[ "$DB_WAS_PRESENT" -eq 1 ]]; then
-    cp -a "$DB_BACKUP" "$DB_PATH"
-  else
-    rm -f "$DB_PATH"
-  fi
+gateway_state() {
+  local state
+  state="$(systemctl show --property=ActiveState --value "$SERVICE_NAME")" || return 1
+  case "$state" in
+    active) echo active ;;
+    inactive|failed) echo inactive ;;
+    *) echo "Cannot update while service state is '$state'." >&2; return 1 ;;
+  esac
 }
 
-rollback_update() {
-  echo "Rolling back to the previous binary and configuration database..."
+stop_gateway() {
+  systemctl stop "$SERVICE_NAME"
+}
 
-  systemctl stop "$SERVICE_NAME" >/dev/null 2>&1 || true
+stop_after_start() {
+  # A failed candidate can be auto-restarting. Stop even during activation.
+  stop_gateway
+}
 
-  install \
-    -o root \
-    -g root \
-    -m 0755 \
-    "$BACKUP" \
-    "$CURRENT_BIN"
+start_gateway() {
+  systemctl start "$SERVICE_NAME"
+}
 
-  restore_database
+sha256_file() {
+  sha256sum "$1" | awk '{print $1}'
+}
 
-  if [[ "$WAS_ACTIVE" -eq 1 ]]; then
-    systemctl start "$SERVICE_NAME" || true
-  fi
+stage_binary() {
+  install -o root -g root -m 0755 "${TMP_DIR}/${ASSET}" "$1"
 }
 
 case "$(uname -m)" in
@@ -118,8 +119,15 @@ if [[ ! -x "$CURRENT_BIN" ]]; then
   exit 1
 fi
 
+# Serialize manual and timer-driven updates without a stale lock after exit.
+exec 9>"${INSTALL_DIR}/.update-lock"
+flock -n 9 || { echo "Cannot acquire update lock (requires flock)." >&2; exit 1; }
+
+cleanup() {
+  rm -rf "$TMP_DIR"
+}
 TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$TMP_DIR"' EXIT
+trap cleanup EXIT
 
 echo "Checking latest release for ${APP}..."
 echo "Architecture: linux-${ARCH}"
@@ -169,10 +177,7 @@ fi
 
 echo "Release checksum signature verified."
 
-CURRENT_SHA="$(
-  sha256sum "$CURRENT_BIN" |
-    awk '{ print $1 }'
-)"
+CURRENT_SHA="$(sha256_file "$CURRENT_BIN")"
 
 CURRENT_SHA="${CURRENT_SHA,,}"
 
@@ -199,10 +204,7 @@ curl \
   "$BIN_URL"
 
 echo "Verifying downloaded binary..."
-DOWNLOADED_SHA="$(
-  sha256sum "${TMP_DIR}/${ASSET}" |
-    awk '{ print $1 }'
-)"
+DOWNLOADED_SHA="$(sha256_file "${TMP_DIR}/${ASSET}")"
 
 DOWNLOADED_SHA="${DOWNLOADED_SHA,,}"
 
@@ -263,84 +265,6 @@ if [[ "$CANDIDATE_VERSION_KEY" < "$CURRENT_VERSION_KEY" ]]; then
   exit 1
 fi
 
-BACKUP="${INSTALL_DIR}/${APP}.backup.$(date -u +%Y%m%dT%H%M%SZ)"
-WAS_ACTIVE=0
-DB_WAS_PRESENT=0
+UPDATE_REQUIRED=true
 
-if systemctl is-active --quiet "$SERVICE_NAME"; then
-  WAS_ACTIVE=1
-fi
-
-echo "Stopping service..."
-systemctl stop "$SERVICE_NAME"
-
-echo "Backing up current binary:"
-echo "  $BACKUP"
-cp -a "$CURRENT_BIN" "$BACKUP"
-
-rm -f "$DB_BACKUP"
-if [[ -f "$DB_PATH" ]]; then
-  echo "Backing up authoritative SQLite configuration:"
-  echo "  $DB_BACKUP"
-  cp -a "$DB_PATH" "$DB_BACKUP"
-  DB_WAS_PRESENT=1
-fi
-
-echo "Installing latest binary..."
-install \
-  -o root \
-  -g root \
-  -m 0755 \
-  "${TMP_DIR}/${ASSET}" \
-  "$CURRENT_BIN"
-
-# Verify that the installed binary is exactly the authenticated release binary.
-INSTALLED_SHA="$(
-  sha256sum "$CURRENT_BIN" |
-    awk '{ print $1 }'
-)"
-
-INSTALLED_SHA="${INSTALLED_SHA,,}"
-
-if [[ "$INSTALLED_SHA" != "$EXPECTED_SHA" ]]; then
-  echo "ERROR: Installed binary checksum is incorrect."
-  echo "Expected: $EXPECTED_SHA"
-  echo "Received: $INSTALLED_SHA"
-  rollback_update
-  exit 1
-fi
-
-echo "Installed binary checksum verified."
-
-if [[ "$WAS_ACTIVE" -eq 1 ]]; then
-  echo "Starting service..."
-
-  if ! systemctl start "$SERVICE_NAME"; then
-    echo "ERROR: Service failed to start after update."
-    rollback_update
-    exit 1
-  fi
-
-  if ! wait_for_admin; then
-    echo "ERROR: Admin API did not become ready after update."
-    systemctl --no-pager --full status "$SERVICE_NAME" || true
-    journalctl -u "$SERVICE_NAME" -n 100 --no-pager || true
-    rollback_update
-    exit 1
-  fi
-
-  if [[ ! -s "$DB_PATH" ]]; then
-    echo "ERROR: SQLite configuration database is missing or empty after update:"
-    echo "  $DB_PATH"
-    rollback_update
-    exit 1
-  fi
-
-  rm -f "$DB_BACKUP"
-  echo "Update complete."
-  systemctl --no-pager --full status "$SERVICE_NAME" || true
-else
-  rm -f "$DB_BACKUP"
-  echo "Update complete."
-  echo "Service was not active before the update, so it was not restarted."
-fi
+# The build appends services/update-lifecycle.sh.in here.

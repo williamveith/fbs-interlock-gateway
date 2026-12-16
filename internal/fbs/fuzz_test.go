@@ -22,29 +22,32 @@ type fuzzShellyClient struct {
 	setCalls     []bool
 }
 
-func (f *fuzzShellyClient) GetStatus(
-	context.Context,
-	config.Tool,
-) (shelly.SwitchStatus, error) {
+func (f *fuzzShellyClient) GetStatusOrdered(
+	_ context.Context,
+	_ config.Tool,
+	source shelly.RevisionSource,
+) (shelly.SwitchStatus, uint64, error) {
+	revision := source.NextRevision()
 	f.getCalls++
 
 	if f.err != nil {
-		return shelly.SwitchStatus{}, f.err
+		return shelly.SwitchStatus{}, revision, f.err
 	}
 
 	return shelly.SwitchStatus{
 		ID:     0,
 		Output: f.statusOutput,
-	}, nil
+	}, revision, nil
 }
 
-func (f *fuzzShellyClient) Set(
+func (f *fuzzShellyClient) SetOrdered(
 	_ context.Context,
 	_ config.Tool,
 	on bool,
-) error {
+	source shelly.RevisionSource,
+) (uint64, error) {
 	f.setCalls = append(f.setCalls, on)
-	return f.err
+	return source.NextRevision(), f.err
 }
 
 type fuzzStatusRecorder struct {
@@ -54,9 +57,10 @@ type fuzzStatusRecorder struct {
 }
 
 type fuzzStatusSuccess struct {
-	tool     config.Tool
-	output   bool
-	revision uint64
+	acknowledged bool
+	tool         config.Tool
+	output       bool
+	revision     uint64
 }
 
 type fuzzStatusFailure struct {
@@ -81,6 +85,11 @@ func (f *fuzzStatusRecorder) RecordSuccess(
 		output:   output,
 		revision: revision,
 	})
+}
+
+func (f *fuzzStatusRecorder) RecordAcknowledgment(tool config.Tool, output bool, revision uint64) {
+	f.RecordSuccess(tool, output, revision)
+	f.successCalls[len(f.successCalls)-1].acknowledged = true
 }
 
 func (f *fuzzStatusRecorder) RecordFailure(
@@ -297,6 +306,9 @@ func FuzzFBSRequestHandling(f *testing.F) {
 		success := recorder.successCalls[0]
 		if success.tool.InterlockName != tool.InterlockName || success.tool.Port != tool.Port {
 			t.Fatalf("success recorded wrong tool: %#v", success.tool)
+		}
+		if success.acknowledged != (path != "/status") {
+			t.Fatalf("wrong output evidence for %s", path)
 		}
 		if success.output != operationOutput {
 			t.Fatalf("recorded output = %t, want %t", success.output, operationOutput)

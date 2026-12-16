@@ -49,7 +49,7 @@ func TestClientGetStatusAndSetWithoutAuthentication(t *testing.T) {
 			fmt.Fprint(w, `{"id":0,"output":true}`)
 		case "/rpc/Switch.Set":
 			setValue = r.URL.Query().Get("on")
-			fmt.Fprint(w, `{}`)
+			fmt.Fprint(w, `{"was_on":true}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1774,5 +1774,88 @@ func TestGetServerCertificateConcurrentReads(t *testing.T) {
 	}
 	if info, ok := client.GetServerCertificate(host); !ok || !info.NotAfter.Equal(expires) {
 		t.Fatalf("certificate missing after concurrent operations: %+v, found=%t", info, ok)
+	}
+}
+
+func TestCommandAcknowledgments(t *testing.T) {
+	for _, cmd := range []struct {
+		name, valid, wrong string
+		call               func(*Client, context.Context, config.Tool) error
+	}{
+		{"Set", `{"was_on":false}`, "null", func(c *Client, ctx context.Context, tool config.Tool) error {
+			return c.Set(ctx, tool, true)
+		}},
+		{"Reboot", "null", `{"was_on":true}`, (*Client).Reboot},
+	} {
+		padded := cmd.valid + strings.Repeat(" ", maxResponseBodyBytes-len(cmd.valid))
+		for _, tc := range []struct {
+			name, body      string
+			truncate, valid bool
+		}{
+			{"valid", cmd.valid, false, true},
+			{"limit", padded, false, true},
+			{"oversized", padded + " ", false, false},
+			{"short read despite valid JSON", cmd.valid, true, false},
+			{"empty", "", false, false},
+			{"malformed", "{", false, false},
+			{"wrong result", cmd.wrong, false, false},
+			{"missing field", "{}", false, false},
+			{"null field", `{"was_on":null}`, false, false},
+			{"wrong type", `{"was_on":"false"}`, false, false},
+			{"RPC error", `{"was_on":true,"error":{"code":-1}}`, false, false},
+			{"trailing JSON", cmd.valid + "{}", false, false},
+		} {
+			t.Run(cmd.name+"/"+tc.name, func(t *testing.T) {
+				var calls atomic.Int32
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					calls.Add(1)
+					if tc.truncate {
+						w.Header().Set("Content-Length", strconv.Itoa(len(tc.body)+1))
+					}
+					io.WriteString(w, tc.body)
+				}))
+				defer server.Close()
+				err := cmd.call(NewClient(time.Second), context.Background(), toolForServer(server))
+				if (err == nil) != tc.valid || calls.Load() != 1 {
+					t.Fatalf("valid=%t, err=%v, calls=%d", tc.valid, err, calls.Load())
+				}
+				if tc.truncate && !errors.Is(err, io.ErrUnexpectedEOF) {
+					t.Fatalf("lost read failure: %v", err)
+				}
+			})
+		}
+		t.Run(cmd.name+"/lost response on reused connection", func(t *testing.T) {
+			var calls atomic.Int32
+			var first string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/rpc/Switch.GetStatus" {
+					first = r.RemoteAddr
+					io.WriteString(w, `{"id":0,"output":false}`)
+					return
+				}
+				if calls.Add(1) == 1 {
+					if r.RemoteAddr != first {
+						t.Error("expected reuse")
+					}
+					conn, _, err := w.(http.Hijacker).Hijack()
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					conn.Close()
+					return
+				}
+				io.WriteString(w, cmd.valid)
+			}))
+			defer server.Close()
+			client := NewClient(time.Second)
+			tool := toolForServer(server)
+			if _, err := client.GetStatus(context.Background(), tool); err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.call(client, context.Background(), tool); err == nil || calls.Load() != 1 {
+				t.Fatalf("err=%v, calls=%d", err, calls.Load())
+			}
+		})
 	}
 }

@@ -2,6 +2,8 @@ package gateway
 
 import (
 	"context"
+	"crypto/rand"
+	"errors"
 	"fmt"
 	"log"
 	"sync"
@@ -30,15 +32,18 @@ func (p fileConfigPersistence) Replace(cfg config.Config) error {
 type Gateway struct {
 	mu sync.RWMutex
 
-	cfg config.Config
+	// active is immutable for this gateway's lifetime. A successful save
+	// supplies the editor and the next process, never the running listeners.
+	active   config.Config
+	saved    *config.Config
+	saveMu   sync.Mutex
+	revision string
 
 	persistence ConfigPersistence
 
 	adminAddr string
 
 	logExporter admin.LogExporter
-
-	safeOutput bool
 
 	shelly *shelly.Client
 
@@ -70,10 +75,10 @@ func NewWithStore(
 	)
 
 	return &Gateway{
-		cfg:         cfg,
+		revision:    rand.Text(),
+		active:      cfg,
 		persistence: persistence,
 		adminAddr:   adminAddr,
-		safeOutput:  config.SafeOutput(cfg),
 		shelly:      shellyClient,
 		statusStore: status.New(cfg, config.SafeOutput(cfg)),
 		initErr:     err,
@@ -90,7 +95,7 @@ func (g *Gateway) SetLogExporter(exporter admin.LogExporter) {
 func (g *Gateway) Run(ctx context.Context) error {
 	g.mu.RLock()
 
-	cfg := g.cfg
+	cfg := g.active
 
 	adminAddr := g.adminAddr
 
@@ -164,55 +169,108 @@ func (g *Gateway) Run(ctx context.Context) error {
 
 	log.Printf("fbs-interlock-gateway started with %d enabled tool(s)", enabledCount)
 
+	var runErr error
 	select {
 	case <-ctx.Done():
 		log.Println("shutdown requested")
 	case <-restartRequested:
 		log.Println("restart requested from admin UI")
-	case err := <-errCh:
-		cancel()
-		wg.Wait()
-		return err
+	case runErr = <-errCh:
 	}
 
 	cancel()
 	wg.Wait()
-	log.Println("shutdown complete")
-	return nil
+	close(errCh)
+	// A stop or restart may win the select before a shutdown error arrives.
+	for err := range errCh {
+		runErr = errors.Join(runErr, err)
+	}
+	if runErr == nil {
+		log.Println("shutdown complete")
+	}
+	return runErr
 }
 
+// ActiveConfigSnapshot isolates refresh workers from subsequent editor saves.
+func (g *Gateway) ActiveConfigSnapshot() config.Config {
+	return config.Clone(g.active)
+}
+
+// ConfigSnapshot returns the latest persisted configuration for the editor.
 func (g *Gateway) ConfigSnapshot() config.Config {
+	cfg, _ := g.EditorSnapshot()
+	return cfg
+}
+
+// EditorSnapshot reads the saved values and their opaque revision together.
+func (g *Gateway) EditorSnapshot() (config.Config, string) {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
 
-	return config.Clone(g.cfg)
+	if g.saved != nil {
+		return config.Clone(*g.saved), g.revision
+	}
+	return g.ActiveConfigSnapshot(), g.revision
+}
+
+func (g *Gateway) RestartRequired() bool {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+
+	return g.saved != nil
 }
 
 func (g *Gateway) SafeOutput() bool {
-	g.mu.RLock()
-	defer g.mu.RUnlock()
-
-	return g.safeOutput
+	return config.SafeOutput(g.active)
 }
 
 func (g *Gateway) UpdateConfig(newCfg config.Config) error {
+	g.saveMu.Lock()
+	defer g.saveMu.Unlock()
+	_, err := g.replaceConfigLocked(newCfg)
+	return err
+}
+
+// EditConfig serializes the entire read/merge/write operation with direct
+// replacements. Never hold mu over disk I/O. Readers see the previous snapshot
+// until Replace has committed SQLite and attempted the compatibility mirror.
+func (g *Gateway) EditConfig(ctx context.Context, expected string, edit func(config.Config) config.Config) (string, error) {
+	g.saveMu.Lock()
+	defer g.saveMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	current, revision := g.EditorSnapshot()
+	if expected != "" && expected != revision {
+		return "", admin.ErrConfigConflict
+	}
+	updated := edit(current)
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	return g.replaceConfigLocked(updated)
+}
+
+// Caller holds saveMu. A failed write leaves both values and revision intact.
+func (g *Gateway) replaceConfigLocked(newCfg config.Config) (string, error) {
 	config.ApplyDefaults(&newCfg)
 	newCfg = config.Clone(newCfg)
 
 	if err := config.Validate(newCfg); err != nil {
-		return fmt.Errorf("invalid config: %w", err)
+		return "", fmt.Errorf("invalid config: %w", err)
 	}
 	if g.persistence == nil {
-		return fmt.Errorf("failed to write config: no configuration persistence store configured")
+		return "", fmt.Errorf("failed to write config: no configuration persistence store configured")
 	}
 	if err := g.persistence.Replace(newCfg); err != nil {
-		return fmt.Errorf("failed to write config: %w", err)
+		return "", fmt.Errorf("failed to write config: %w", err)
 	}
 
+	revision := rand.Text()
 	g.mu.Lock()
-	g.cfg = newCfg
-	g.safeOutput = config.SafeOutput(newCfg)
+	g.revision = revision
+	g.saved = &newCfg
 	g.mu.Unlock()
 
-	return nil
+	return revision, nil
 }

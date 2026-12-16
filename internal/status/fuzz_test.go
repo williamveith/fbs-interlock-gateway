@@ -25,14 +25,14 @@ func FuzzStatusRevisionOrdering(f *testing.F) {
 		}}
 		store := New(cfg, safeOutput)
 		expected := []ToolStatus{
-			{InterlockName: "TOOL-A", IP: "192.0.2.10", Protocol: "http", Port: 8081, SwitchID: 0, Enabled: true, Output: safeOutput, Error: notYetRefreshedError},
-			{InterlockName: "TOOL-B", IP: "192.0.2.11", Protocol: "https", Port: 8082, SwitchID: 1, Enabled: false},
+			{InterlockName: "TOOL-A", IP: "192.0.2.10", Protocol: "http", Port: 8081, SwitchID: 0, Enabled: true, OutputSource: NotObserved, Output: safeOutput, Error: notYetRefreshedError},
+			{InterlockName: "TOOL-B", IP: "192.0.2.11", Protocol: "https", Port: 8082, SwitchID: 1, Enabled: false, OutputSource: Disabled},
 		}
 		indexByPort := map[int]int{8081: 0, 8082: 1}
 
 		for i := 1; i+3 < len(data); i += 4 {
 			port := 8081 + int(data[i]%3)
-			operation := data[i+1] % 3
+			operation := data[i+1] % 4
 			revision := uint64(data[i+2])
 			value := data[i+3]&1 != 0
 			idx, exists := indexByPort[port]
@@ -47,22 +47,41 @@ func FuzzStatusRevisionOrdering(f *testing.F) {
 			switch operation {
 			case 0: // Device reported a status successfully.
 				store.RecordSuccess(tool, value, revision)
+				want.OutputSource = Observed
 				want.Connected = true
 				want.Output = value
 			case 1: // Device failed; safe state is a reported fallback only.
 				store.RecordFailure(tool, value, errors.New("unreachable"), revision)
 				want.Output = value
 				want.Error = "unreachable"
+				want.OutputSource = Fallback
 			case 2: // Admin recorded an independent status refresh.
 				want.Connected = true
 				want.Output = value
+				want.OutputSource = Observed
 				store.Record(want, revision)
+			case 3:
+				store.RecordAcknowledgment(tool, value, revision)
+				want.Connected = true
+				want.Output = value
+				want.OutputSource = Acknowledged
 			}
 			if revision >= expected[idx].revision {
 				expected[idx] = want
 			}
 		}
 		rows := store.Snapshot()
+		if len(rows) != len(expected) {
+			t.Fatalf("snapshot length = %d, want %d", len(rows), len(expected))
+		}
+		for i, want := range expected {
+			placeholder := want.OutputSource == Disabled || want.OutputSource == NotObserved
+			if rows[i].UpdatedAt.IsZero() != placeholder {
+				t.Fatalf("unexpected timestamp for %s", want.OutputSource)
+			}
+			// Compare the state model independently of the wall clock.
+			expected[i].UpdatedAt = rows[i].UpdatedAt
+		}
 		if !reflect.DeepEqual(rows, expected) {
 			t.Fatalf("out-of-order revisions changed state:\ngot %#v\nwant %#v", rows, expected)
 		}

@@ -91,6 +91,7 @@ UNINSTALL_TEMPLATE := $(SERVICE_DIR_LINUX)/uninstall-linux.sh.in
 UNINSTALL_OUT := $(LINUX_DIR)/uninstall.sh
 
 UPDATE_TEMPLATE := $(SERVICE_DIR_LINUX)/update-linux.sh.in
+UPDATE_LIFECYCLE := services/update-lifecycle.sh.in
 UPDATE_OUT := $(LINUX_DIR)/update.sh
 
 UPDATE_SERVICE_TEMPLATE := $(SERVICE_DIR_LINUX)/update.service.in
@@ -232,7 +233,7 @@ endif
 # ================
 # TESTING PARAMS
 # ================
-FUZZ_TIME ?= 10s
+FUZZ_TIME ?= 20s
 FUZZ_PARALLEL ?= 4
 
 .PHONY: \
@@ -246,6 +247,7 @@ FUZZ_PARALLEL ?= 4
 	fuzz \
 	test \
 	test-race \
+	test-update \
 	scripts-check \
 	shellcheck \
 	build-check \
@@ -291,7 +293,7 @@ fmt:
 	go fmt ./...
 
 test:
-	go test -count=1 ./...
+	go test -count=10 ./...
 
 build: build-darwin-arm64
 
@@ -394,7 +396,7 @@ $(UNINSTALL_OUT): $(UNINSTALL_TEMPLATE) Makefile
 		"$(UNINSTALL_TEMPLATE)" > "$@"
 	chmod +x "$@"
 
-$(UPDATE_OUT): $(UPDATE_TEMPLATE) Makefile
+$(UPDATE_OUT): $(UPDATE_TEMPLATE) $(UPDATE_LIFECYCLE) Makefile
 	mkdir -p "$(LINUX_DIR)"
 	sed \
 		-e 's|@APP@|$(APP)|g' \
@@ -402,6 +404,7 @@ $(UPDATE_OUT): $(UPDATE_TEMPLATE) Makefile
 		-e 's|@SERVICE_USER@|$(SERVICE_USER)|g' \
 		-e 's|@SERVICE_GROUP@|$(SERVICE_GROUP)|g' \
 		"$(UPDATE_TEMPLATE)" > "$@"
+	cat "$(UPDATE_LIFECYCLE)" >> "$@"
 	chmod +x "$@"
 
 $(UPDATE_SERVICE_OUT): $(UPDATE_SERVICE_TEMPLATE) Makefile
@@ -559,16 +562,18 @@ $(MACOS_ARM64_PLIST_OUT) $(MACOS_AMD64_PLIST_OUT): $(MACOS_PLIST_TEMPLATE) Makef
 		-e 's|@MACOS_LAUNCHD_LABEL@|$(MACOS_LAUNCHD_LABEL)|g' \
 		"$(MACOS_PLIST_TEMPLATE)" > "$@"
 
-$(MACOS_ARM64_UPDATE_OUT) $(MACOS_AMD64_UPDATE_OUT): $(MACOS_UPDATE_TEMPLATE) Makefile
+$(MACOS_ARM64_UPDATE_OUT) $(MACOS_AMD64_UPDATE_OUT): $(MACOS_UPDATE_TEMPLATE) $(UPDATE_LIFECYCLE) Makefile
 	mkdir -p "$(@D)"
 	sed \
 		-e 's|@APP@|$(APP)|g' \
 		-e 's|@MACOS_INSTALL_DIR@|$(MACOS_INSTALL_DIR)|g' \
+		-e 's|@MACOS_DB_PATH@|$(MACOS_DB_PATH)|g' \
 		-e 's|@MACOS_LOG_DIR@|$(MACOS_LOG_DIR)|g' \
 		-e 's|@MACOS_SERVICE_USER@|$(MACOS_SERVICE_USER)|g' \
 		-e 's|@MACOS_SERVICE_GROUP@|$(MACOS_SERVICE_GROUP)|g' \
 		-e 's|@MACOS_LAUNCHD_LABEL@|$(MACOS_LAUNCHD_LABEL)|g' \
 		"$(MACOS_UPDATE_TEMPLATE)" > "$@"
+	cat "$(UPDATE_LIFECYCLE)" >> "$@"
 	chmod +x "$@"
 
 $(MACOS_ARM64_UPDATE_PLIST_OUT) $(MACOS_AMD64_UPDATE_PLIST_OUT): $(MACOS_UPDATE_PLIST_TEMPLATE) Makefile
@@ -878,7 +883,15 @@ staticcheck:
 	go tool staticcheck ./...
 
 test-race:
-	go test -race -count=1 ./...
+	go test -race -cover -count=10 ./...
+
+test-update:
+	bash tests/update-recovery.sh
+	@if command -v pwsh >/dev/null 2>&1; then \
+		pwsh -NoLogo -NoProfile -File tests/update-recovery.ps1; \
+	else \
+		echo "Skipping Windows recovery tests: pwsh unavailable."; \
+	fi
 
 scripts-check:
 	bash -n scripts/*.sh
@@ -908,8 +921,11 @@ scripts-check:
 		echo "Skipping plist validation: plutil and python3 unavailable."; \
 	fi
 
-shellcheck:
+# Check the complete self-contained Unix updaters, including their shared tail.
+shellcheck: $(UPDATE_OUT) $(MACOS_ARM64_UPDATE_OUT) $(MACOS_AMD64_UPDATE_OUT)
+	shellcheck "$(UPDATE_OUT)" "$(MACOS_ARM64_UPDATE_OUT)" "$(MACOS_AMD64_UPDATE_OUT)"
 	find scripts services \
+		! -path "$(UPDATE_TEMPLATE)" ! -path "$(MACOS_UPDATE_TEMPLATE)" \
 		-type f \( -name '*.sh' -o -name '*.sh.in' \) \
 		-exec shellcheck {} +
 
@@ -970,7 +986,7 @@ fuzz:
 	go test ./internal/applog -run='^$$' -fuzz=FuzzTruncateLogRecord -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 	go test ./internal/applog -run='^$$' -fuzz=FuzzLogArchiveWriteExport -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 
-verify: fmt-check tidy-check vet staticcheck test-race scripts-check shellcheck build-check govulncheck
+verify: fmt-check tidy-check vet staticcheck test-race test-update scripts-check shellcheck build-check govulncheck
 
 release: \
 	verify \

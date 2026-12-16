@@ -2,6 +2,7 @@ package admin
 
 import (
 	"bytes"
+	"context"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -19,36 +20,43 @@ import (
 const maxAdminFuzzInputBytes = 64 << 10
 
 func newFuzzAdminServer(store *fuzzValidatingStore) *Server {
-	return New("127.0.0.1:0", store, fakeStatusClient{}, statusstore.New(store.ConfigSnapshot(), store.SafeOutput()), nil)
+	store.active = config.Clone(store.cfg)
+	return New("127.0.0.1:0", store, fakeStatusClient{}, statusstore.New(store.ConfigSnapshot(), config.SafeOutput(store.cfg)), nil)
 }
 
 // fuzzValidatingStore has the same validation/commit boundary as the gateway's
-// UpdateConfig: syntactically valid JSON is not necessarily a valid config.
+// EditConfig: syntactically valid JSON is not necessarily a valid config.
 // Unlike fakeConfigStore, it cannot "persist" an invalid configuration.
 type fuzzValidatingStore struct {
 	cfg             config.Config
+	active          config.Config
 	attempted       config.Config
 	updateCalls     int
 	committed       bool
 	failPersistence bool
 }
 
-func (s *fuzzValidatingStore) ConfigSnapshot() config.Config { return config.Clone(s.cfg) }
-func (s *fuzzValidatingStore) SafeOutput() bool              { return config.SafeOutput(s.cfg) }
-func (s *fuzzValidatingStore) UpdateConfig(updated config.Config) error {
+func (s *fuzzValidatingStore) ConfigSnapshot() config.Config       { return config.Clone(s.cfg) }
+func (s *fuzzValidatingStore) ActiveConfigSnapshot() config.Config { return config.Clone(s.active) }
+func (s *fuzzValidatingStore) RestartRequired() bool               { return s.committed }
+func (s *fuzzValidatingStore) EditorSnapshot() (config.Config, string) {
+	return s.ConfigSnapshot(), "initial"
+}
+func (s *fuzzValidatingStore) EditConfig(_ context.Context, _ string, edit func(config.Config) config.Config) (string, error) {
+	updated := edit(s.ConfigSnapshot())
 	s.updateCalls++
 	config.ApplyDefaults(&updated)
 	updated = config.Clone(updated)
 	s.attempted = updated
 	if err := config.Validate(updated); err != nil {
-		return err
+		return "", err
 	}
 	if s.failPersistence {
-		return errors.New("simulated persistence failure")
+		return "", errors.New("simulated persistence failure")
 	}
 	s.cfg = updated
 	s.committed = true
-	return nil
+	return "saved", nil
 }
 
 // FuzzAdminConfigPut exercises the actual config handler and a validation-aware
@@ -91,7 +99,7 @@ func FuzzAdminConfigPut(f *testing.F) {
 			t.Fatalf("Pragma = %q", got)
 		}
 		if store.updateCalls > 1 {
-			t.Fatalf("UpdateConfig called %d times", store.updateCalls)
+			t.Fatalf("EditConfig called %d times", store.updateCalls)
 		}
 
 		switch response.Code {
@@ -465,28 +473,30 @@ func FuzzAdminRequestProtection(f *testing.F) {
 // serialized browser Origin values are scheme://authority ONLY (no URL path,
 // userinfo, fragment or query). Do not copy originMatchesRequest's url.Parse.
 func adminFuzzRequestAllowed(method, host, origin, secFetchSite string) bool {
-	normalizedHost := strings.ToLower(strings.TrimSpace(host))
-	if normalizedHost != "127.0.0.1:18090" && normalizedHost != "localhost:18090" {
+	normalizedHost := strings.ToLower(strings.Trim(host, " \t"))
+
+	if normalizedHost != "127.0.0.1:18090" &&
+		normalizedHost != "localhost:18090" {
 		return false
 	}
+
 	switch method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
 		return true
 	}
+
 	if strings.EqualFold(secFetchSite, "cross-site") {
 		return false
 	}
-	trimmedOrigin := strings.TrimSpace(origin)
-	if trimmedOrigin == "" {
+
+	normalizedOrigin := strings.ToLower(strings.TrimSpace(origin))
+
+	if normalizedOrigin == "" {
 		return true
-	} // required for non-browser API clients
-	for _, prefix := range []string{"http://", "https://"} {
-		if len(trimmedOrigin) >= len(prefix) &&
-			strings.EqualFold(trimmedOrigin[:len(prefix)], prefix) {
-			return strings.EqualFold(trimmedOrigin[len(prefix):], normalizedHost)
-		}
 	}
-	return false
+
+	return normalizedOrigin == "http://"+normalizedHost ||
+		normalizedOrigin == "https://"+normalizedHost
 }
 
 // Verify that preserving secrets for an existing tool prioritizes the stable

@@ -21,6 +21,7 @@ const STATUS_HEADERS = [
     'Enabled',
     'Connected',
     'Output',
+    'Last update',
     'Error',
     'Protocol'
 ];
@@ -58,9 +59,11 @@ const TLS_CONFIG_FIELDS = [
 // =========================
 
 let config = null;
+let configRevision = null;
 let statusRequestInProgress = false;
 let configRequestInProgress = false;
 let saveRequestInProgress = false;
+let completedSaves = 0;
 let statusRefreshWorkflowInProgress = false;
 let statusCacheIntervalID = null;
 
@@ -366,6 +369,7 @@ async function loadConfig() {
             throw new Error('Configuration response has an invalid structure');
         }
 
+        configRevision = response.headers.get('X-Config-Revision');
         config = normalizeLoadedConfig(loadedConfig);
         renderTLSConfig();
         renderConfig();
@@ -400,6 +404,7 @@ async function loadStatus({ requestRefresh = false } = {}) {
     }
 
     statusRequestInProgress = true;
+    const savesAtRequest = completedSaves;
 
     try {
         const endpoint = requestRefresh
@@ -430,6 +435,11 @@ async function loadStatus({ requestRefresh = false } = {}) {
             );
         }
 
+        // A poll started before the last save can carry an obsolete header.
+        if (savesAtRequest === completedSaves) {
+            document.getElementById('restartNotice').hidden =
+                response.headers.get('X-Restart-Required') !== 'true';
+        }
         renderStatus(rows);
         renderCertificates(rows);
         return refreshInProgress;
@@ -519,25 +529,74 @@ function createStatusRow(key) {
     return row;
 }
 
+const timestampFormat = new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'medium'
+});
+
+function formatTimestamp(value) {
+    if (!value) {
+        return '—';
+    }
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? 'Unknown' : timestampFormat.format(date);
+}
+
+function outputPresentation(status) {
+    if (!status.enabled) {
+        return { label: 'Disabled', tone: 'muted', connection: '—' };
+    }
+    if (status.output_source === 'not_observed') {
+        return { label: 'Not observed', tone: 'muted', connection: '—' };
+    }
+    if (status.output_source === 'fallback') {
+        return { label: 'Unknown (fallback reported)', tone: 'warning', connection: 'no' };
+    }
+
+    const acknowledged = status.output_source === 'acknowledged';
+    if (!status.connected || typeof status.output !== 'boolean' ||
+        (!acknowledged && status.output_source !== 'observed') ||
+        !status.updated_at || typeof status.output_stale !== 'boolean') {
+        return { label: 'Unknown', tone: 'warning', connection: '—' };
+    }
+
+    const state = status.output ? 'On' : 'Off';
+    if (status.output_stale) {
+        return {
+            label: acknowledged ? `${state} (last acknowledged)` : `${state} (last known)`,
+            tone: 'muted',
+            connection: '—'
+        };
+    }
+    if (acknowledged) {
+        return { label: `${state} (acknowledged)`, tone: 'acknowledged', connection: 'yes' };
+    }
+    return { label: state, tone: status.output ? 'on' : 'off', connection: 'yes' };
+}
+
 function updateStatusRow(tableRow, status) {
     const cells = tableRow.cells;
 
-    const output = Boolean(status.output);
-    const errorMessage = String(status.error ?? '');
+    const output = outputPresentation(status);
+    // The placeholder is already explained in Output. Reserve errors for failures.
+    const errorMessage = status.output_source === 'not_observed'
+        ? ''
+        : String(status.error ?? '');
 
     setElementText(cells[0], status.interlock_name);
     setElementText(cells[1], status.port);
     setElementText(cells[2], status.ip);
     setElementText(cells[3], status.enabled ? 'yes' : 'no');
-    setElementText(cells[4], status.connected ? 'yes' : 'no');
-    setElementText(cells[5], output ? 'on' : 'off');
-    setElementText(cells[6], errorMessage);
-    setElementText(cells[7], normalizeProtocol(status.protocol));
+    setElementText(cells[4], output.connection);
+    setElementText(cells[5], output.label);
+    if (cells[5].className !== output.tone) {
+        cells[5].className = output.tone;
+    }
+    setElementText(cells[6], formatTimestamp(status.updated_at));
+    setElementText(cells[7], errorMessage);
+    setElementText(cells[8], normalizeProtocol(status.protocol));
 
-    cells[5].classList.toggle('on', output);
-    cells[5].classList.toggle('off', !output);
-
-    cells[6].classList.toggle(
+    cells[7].classList.toggle(
         'error',
         errorMessage.length > 0
     );
@@ -616,14 +675,6 @@ function renderStatusError(message) {
 // CERTIFICATES (PASSIVE DATA FROM /api/status)
 // =========================
 
-function formatCertificateDate(value) {
-    if (!value) {
-        return '—';
-    }
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? 'Unknown' : date.toLocaleString();
-}
-
 function certificateLabel(state) {
     switch (state) {
         case 'valid': return 'Valid';
@@ -654,10 +705,10 @@ function renderCertificates(rows) {
         const fields = [
             row.interlock_name,
             row.ip,
-            formatCertificateDate(cert.not_after),
+            formatTimestamp(cert.not_after),
             remaining,
             cert.subject || '—',
-            formatCertificateDate(cert.observed_at),
+            formatTimestamp(cert.observed_at),
             certificateLabel(cert.state)
         ];
         for (const field of fields) {
@@ -1377,6 +1428,11 @@ async function saveConfig() {
         return;
     }
 
+    if (!configRevision) {
+        notify('Missing configuration revision. Reload the page before saving.', 'error', 0);
+        return;
+    }
+
     if (!validateConfigInputs({ report: true })) {
         notify(
             'Correct the highlighted configuration fields before saving.',
@@ -1392,6 +1448,7 @@ async function saveConfig() {
 
     setButtonState(addButton, true);
     setButtonState(saveButton, true, 'Saving...');
+    let saved = false;
 
     try {
         const response = await fetch('/api/config', {
@@ -1399,6 +1456,7 @@ async function saveConfig() {
             cache: 'no-store',
             headers: {
                 'Content-Type': 'application/json',
+                'X-Config-Revision': configRevision,
                 Accept: 'application/json'
             },
             body: JSON.stringify(config)
@@ -1408,7 +1466,11 @@ async function saveConfig() {
             response,
             'Saving configuration'
         );
+        configRevision = response.headers.get('X-Config-Revision');
 
+        saved = true;
+        completedSaves++;
+        document.getElementById('restartNotice').hidden = !result.restart_required;
         if (!result.restart_required) {
             notify('Configuration saved.', 'success');
             return;
@@ -1434,15 +1496,17 @@ async function saveConfig() {
         );
 
         notify(
-            'Gateway is restarting. Wait a few seconds, then refresh the page.',
-            'success',
-            0
+            'Restart requested. Refresh the page after the gateway restarts.',
+            'success'
         );
     } catch (error) {
         const message = getErrorMessage(error);
 
-        console.error('Failed to save configuration:', error);
-        notify(`Failed to save configuration: ${message}`, 'error', 0);
+        const failure = saved
+            ? 'Configuration saved. Could not confirm the restart request'
+            : 'Failed to save configuration';
+        console.error(failure, error);
+        notify(`${failure}: ${message}`, 'error', saved ? NOTIFICATION_DURATION_MS : 0);
     } finally {
         saveRequestInProgress = false;
 

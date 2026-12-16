@@ -19,8 +19,9 @@ import (
 )
 
 type fakeConfigStore struct {
+	revision    string
 	cfg         config.Config
-	safeOutput  bool
+	active      *config.Config
 	updateErr   error
 	updated     config.Config
 	updateCalls int
@@ -30,21 +31,39 @@ func (f *fakeConfigStore) ConfigSnapshot() config.Config {
 	return f.cfg
 }
 
-func (f *fakeConfigStore) UpdateConfig(newCfg config.Config) error {
+func (f *fakeConfigStore) EditorSnapshot() (config.Config, string) {
+	return f.ConfigSnapshot(), f.revision
+}
+
+func (f *fakeConfigStore) EditConfig(_ context.Context, expected string, edit func(config.Config) config.Config) (string, error) {
+	if expected != "" && expected != f.revision {
+		return "", ErrConfigConflict
+	}
+	newCfg := edit(f.ConfigSnapshot())
 	f.updateCalls++
 	f.updated = newCfg
 
 	if f.updateErr != nil {
-		return f.updateErr
+		return "", f.updateErr
 	}
 
+	if f.active == nil {
+		active := config.Clone(f.cfg)
+		f.active = &active
+	}
 	f.cfg = newCfg
-	return nil
+	f.revision = "saved"
+	return f.revision, nil
 }
 
-func (f *fakeConfigStore) SafeOutput() bool {
-	return f.safeOutput
+func (f *fakeConfigStore) ActiveConfigSnapshot() config.Config {
+	if f.active != nil {
+		return config.Clone(*f.active)
+	}
+	return config.Clone(f.cfg)
 }
+
+func (f *fakeConfigStore) RestartRequired() bool { return f.active != nil }
 
 type fakeStatusClient struct {
 	getStatus func(
@@ -70,16 +89,18 @@ func (f fakeStatusClient) GetStatus(
 	return f.getStatus(ctx, tool)
 }
 
-func (f fakeStatusClient) GetStatusAdmin(
+func (f fakeStatusClient) GetStatusAdminOrdered(
 	ctx context.Context,
 	tool config.Tool,
-) (shelly.SwitchStatus, error) {
-	if f.getStatusAdmin != nil {
-		return f.getStatusAdmin(ctx, tool)
+	source shelly.RevisionSource,
+) (shelly.SwitchStatus, uint64, error) {
+	revision := source.NextRevision()
+	get := f.getStatusAdmin
+	if get == nil {
+		get = f.GetStatus
 	}
-
-	// Preserve all existing tests that initialize only getStatus.
-	return f.GetStatus(ctx, tool)
+	result, err := get(ctx, tool)
+	return result, revision, err
 }
 
 func newTestAdminServer(
@@ -90,7 +111,7 @@ func newTestAdminServer(
 ) *Server {
 	sharedStatus := statusstore.New(
 		store.ConfigSnapshot(),
-		store.SafeOutput(),
+		config.SafeOutput(store.cfg),
 	)
 
 	return New(
@@ -272,7 +293,7 @@ func TestHandleConfigPut(t *testing.T) {
 
 	if store.updateCalls != 1 {
 		t.Fatalf(
-			"expected UpdateConfig to be called once, got %d",
+			"expected EditConfig to be called once, got %d",
 			store.updateCalls,
 		)
 	}
@@ -337,7 +358,7 @@ func TestHandleConfigPutRejectsInvalidJSON(t *testing.T) {
 
 	if store.updateCalls != 0 {
 		t.Fatalf(
-			"expected UpdateConfig not to be called, got %d calls",
+			"expected EditConfig not to be called, got %d calls",
 			store.updateCalls,
 		)
 	}
@@ -389,7 +410,7 @@ func TestHandleConfigPutReturnsStoreError(t *testing.T) {
 
 	if store.updateCalls != 1 {
 		t.Fatalf(
-			"expected UpdateConfig to be called once, got %d",
+			"expected EditConfig to be called once, got %d",
 			store.updateCalls,
 		)
 	}
@@ -450,8 +471,8 @@ func TestHandleConfigRejectsUnsupportedMethod(t *testing.T) {
 
 func TestCollectStatuses(t *testing.T) {
 	store := &fakeConfigStore{
-		safeOutput: true,
 		cfg: config.Config{
+			Defaults: config.Defaults{SafeStateOnError: "on"},
 			Tools: []config.Tool{
 				{
 					InterlockName: "DISABLED",
@@ -509,12 +530,7 @@ func TestCollectStatuses(t *testing.T) {
 		nil,
 	)
 
-	revision := server.statusStore.NextRevision()
-
-	if err := server.collectStatuses(
-		context.Background(),
-		revision,
-	); err != nil {
+	if err := server.collectStatuses(context.Background()); err != nil {
 		t.Fatalf("collectStatuses() error = %v", err)
 	}
 
@@ -524,6 +540,11 @@ func TestCollectStatuses(t *testing.T) {
 		t.Fatalf("expected 3 results, got %d", len(results))
 	}
 
+	if results[0].OutputSource != statusstore.Disabled ||
+		results[1].OutputSource != statusstore.Observed ||
+		results[2].OutputSource != statusstore.Fallback {
+		t.Fatalf("incorrect manual refresh evidence: %+v", results)
+	}
 	disabled := results[0]
 
 	if disabled.InterlockName != "DISABLED" {
@@ -714,31 +735,22 @@ func waitForStatusRefresh(
 ) {
 	t.Helper()
 
-	deadline := time.Now().Add(time.Second)
-
-	for {
-		server.statusMu.Lock()
-		inFlight := server.statusRefreshInFlight
-		server.statusMu.Unlock()
-
-		if !inFlight {
-			return
+	server.statusMu.Lock()
+	done := server.refreshDone
+	server.statusMu.Unlock()
+	if done != nil {
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+			t.Fatal("status refresh did not complete within one second")
 		}
-
-		if time.Now().After(deadline) {
-			t.Fatal(
-				"status refresh did not complete within one second",
-			)
-		}
-
-		time.Sleep(time.Millisecond)
 	}
 }
 
 func TestStatusReadDoesNotRefreshDevices(t *testing.T) {
 	store := &fakeConfigStore{
-		safeOutput: true,
 		cfg: config.Config{
+			Defaults: config.Defaults{SafeStateOnError: "on"},
 			Tools: []config.Tool{
 				{
 					InterlockName: "TEST",
@@ -1239,7 +1251,7 @@ func TestStatusReadReturnsSharedStoreUpdate(t *testing.T) {
 
 	sharedStatus := statusstore.New(
 		store.ConfigSnapshot(),
-		store.SafeOutput(),
+		config.SafeOutput(store.cfg),
 	)
 	tool := store.cfg.Tools[0]
 	sharedStatus.RecordSuccess(
@@ -1357,14 +1369,10 @@ func TestCollectStatusesPublishesAndPreservesPartialResults(
 	)
 	defer cancel()
 
-	revision := server.statusStore.NextRevision()
 	collectionDone := make(chan error, 1)
 
 	go func() {
-		collectionDone <- server.collectStatuses(
-			ctx,
-			revision,
-		)
+		collectionDone <- server.collectStatuses(ctx)
 	}()
 
 	select {
@@ -1473,12 +1481,7 @@ func TestCollectStatusesPreservesRowWhenAdminStatusDeferred(
 		fbsRevision,
 	)
 
-	adminRevision := server.statusStore.NextRevision()
-
-	if err := server.collectStatuses(
-		context.Background(),
-		adminRevision,
-	); err != nil {
+	if err := server.collectStatuses(context.Background()); err != nil {
 		t.Fatalf("collectStatuses() error = %v", err)
 	}
 
@@ -1501,5 +1504,95 @@ func TestCollectStatusesPreservesRowWhenAdminStatusDeferred(
 			"deferred Admin status recorded error %q",
 			rows[0].Error,
 		)
+	}
+}
+
+func TestRefreshUsesStartupToolsUntilRestart(t *testing.T) {
+	active := config.Tool{InterlockName: "active", IP: "192.0.2.1", Port: 8081, Enabled: true}
+	store := &fakeConfigStore{cfg: config.Config{
+		Defaults: config.Defaults{SafeStateOnError: "on"},
+		Tools:    []config.Tool{active},
+	}}
+	var probes atomic.Int32
+	server := newTestAdminServer("127.0.0.1:0", store, fakeStatusClient{
+		getStatusAdmin: func(_ context.Context, tool config.Tool) (shelly.SwitchStatus, error) {
+			probes.Add(1)
+			if tool != active {
+				t.Errorf("probed a pending mapping: %q", tool.InterlockName)
+			}
+			return shelly.SwitchStatus{}, errors.New("offline")
+		},
+	}, nil)
+
+	for _, port := range []int{8082, 8081} {
+		pending := config.Config{
+			Defaults: config.Defaults{SafeStateOnError: "off"},
+			Tools:    []config.Tool{{InterlockName: "replacement", IP: "192.0.2.2", Port: port, Enabled: true}},
+		}
+		body, err := json.Marshal(pending)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put := httptest.NewRecorder()
+		server.handleConfig(put, httptest.NewRequest(http.MethodPut, "/api/config", bytes.NewReader(body)))
+		if put.Code != http.StatusOK {
+			t.Fatal(put.Body.String())
+		}
+		get := httptest.NewRecorder()
+		server.handleConfig(get, httptest.NewRequest(http.MethodGet, "/api/config", nil))
+		var editor adminConfigResponse
+		if err := json.Unmarshal(get.Body.Bytes(), &editor); err != nil {
+			t.Fatal(err)
+		}
+		if len(editor.Tools) != 1 || editor.Tools[0].IP != "192.0.2.2" || editor.Tools[0].Port != port {
+			t.Fatal("editor did not return the saved mapping")
+		}
+		refresh := httptest.NewRecorder()
+		server.handleStatus(refresh, httptest.NewRequest(http.MethodGet, "/api/status?refresh=1", nil))
+		waitForStatusRefresh(t, server)
+		cached := httptest.NewRecorder()
+		server.handleStatus(cached, httptest.NewRequest(http.MethodGet, "/api/status", nil))
+		if cached.Header().Get("X-Restart-Required") != "true" {
+			t.Fatal("missing restart notice")
+		}
+		rows := server.statusStore.Snapshot()
+		if len(rows) != 1 || rows[0].Port != active.Port || rows[0].IP != active.IP ||
+			rows[0].Connected || !rows[0].Output || rows[0].Error != "offline" {
+			t.Fatalf("expected only the startup mapping and active fallback, got %+v", rows)
+		}
+	}
+	if probes.Load() != 2 {
+		t.Fatalf("got %d probes, want one per manual refresh", probes.Load())
+	}
+}
+
+func TestConfigRevisionHeaders(t *testing.T) {
+	store := &fakeConfigStore{revision: "initial"}
+	server := newTestAdminServer("127.0.0.1:0", store, fakeStatusClient{}, nil)
+	request := func(method string, revisions ...string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, "/api/config", strings.NewReader(`{"bind":"127.0.0.1","tools":[]}`))
+		for _, revision := range revisions {
+			req.Header.Add("X-Config-Revision", revision)
+		}
+		w := httptest.NewRecorder()
+		server.handleConfig(w, req)
+		return w
+	}
+	if w := request(http.MethodGet); w.Header().Get("X-Config-Revision") != "initial" {
+		t.Fatal("GET omitted the current revision")
+	}
+	if w := request(http.MethodPut, "initial"); w.Code != http.StatusOK || w.Header().Get("X-Config-Revision") != "saved" {
+		t.Fatal("PUT failed to return the committed revision")
+	}
+	if w := request(http.MethodPut, "initial"); w.Code != http.StatusConflict {
+		t.Fatalf("stale submission returned %d", w.Code)
+	}
+	for _, headers := range [][]string{{""}, {"saved", "initial"}} {
+		if w := request(http.MethodPut, headers...); w.Code != http.StatusBadRequest {
+			t.Fatalf("invalid revision headers returned %d", w.Code)
+		}
+	}
+	if store.updateCalls != 1 {
+		t.Fatalf("unexpected write count: %d", store.updateCalls)
 	}
 }

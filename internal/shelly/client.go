@@ -1,6 +1,7 @@
 package shelly
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -25,6 +26,8 @@ import (
 
 const (
 	maxResponseBodyBytes = 4096
+	switchSetMethod      = "Switch.Set"
+	rebootMethod         = "Shelly.Reboot"
 
 	authenticationThrottleDelay = 2 * time.Second
 	maxAuthenticationAttempts   = 6
@@ -61,6 +64,19 @@ const (
 	requestPriorityAdmin requestPriority = iota
 	requestPriorityFBS
 )
+
+// RevisionSource provides the shared status store's nonblocking sequence.
+// With a source, zero means no attempt was admitted.
+type RevisionSource interface {
+	NextRevision() uint64
+}
+
+// requestOrder belongs to one synchronous call, including its status retries.
+type requestOrder struct {
+	priority requestPriority
+	source   RevisionSource
+	revision uint64
+}
 
 type deviceAuthState struct {
 	gate    chan struct{}
@@ -176,20 +192,36 @@ func (c *Client) GetStatus(
 	ctx context.Context,
 	tool config.Tool,
 ) (SwitchStatus, error) {
-	return c.getStatus(ctx, tool, requestPriorityFBS)
+	result, _, err := c.GetStatusOrdered(ctx, tool, nil)
+	return result, err
+}
+
+// GetStatusOrdered returns the revision of the last admitted status attempt.
+func (c *Client) GetStatusOrdered(ctx context.Context, tool config.Tool, source RevisionSource) (SwitchStatus, uint64, error) {
+	order := requestOrder{priority: requestPriorityFBS, source: source}
+	result, err := c.getStatus(ctx, tool, &order)
+	return result, order.revision, err
 }
 
 func (c *Client) GetStatusAdmin(
 	ctx context.Context,
 	tool config.Tool,
 ) (SwitchStatus, error) {
-	return c.getStatus(ctx, tool, requestPriorityAdmin)
+	result, _, err := c.GetStatusAdminOrdered(ctx, tool, nil)
+	return result, err
+}
+
+// GetStatusAdminOrdered retains low priority. Deferred results must be discarded.
+func (c *Client) GetStatusAdminOrdered(ctx context.Context, tool config.Tool, source RevisionSource) (SwitchStatus, uint64, error) {
+	order := requestOrder{priority: requestPriorityAdmin, source: source}
+	result, err := c.getStatus(ctx, tool, &order)
+	return result, order.revision, err
 }
 
 func (c *Client) getStatus(
 	ctx context.Context,
 	tool config.Tool,
-	priority requestPriority,
+	order *requestOrder,
 ) (SwitchStatus, error) {
 	requestURL, err := rpcURL(
 		tool,
@@ -214,7 +246,7 @@ func (c *Client) getStatus(
 			attemptCtx,
 			tool,
 			requestURL,
-			priority,
+			order,
 		)
 
 		cancel()
@@ -231,11 +263,10 @@ func (c *Client) getStatus(
 		}
 
 		log.Printf(
-			"tool=%s shelly_status_retry host=%s attempt=%d error=%v",
-			tool.InterlockName,
-			tool.IP,
+			"port=%d shelly_status_retry attempt=%d failure=%s",
+			tool.Port,
 			attempt+1,
-			err,
+			FailureFields(err),
 		)
 
 		if err := waitForContext(
@@ -256,11 +287,11 @@ func (c *Client) getStatusOnceWithPriority(
 	ctx context.Context,
 	tool config.Tool,
 	requestURL string,
-	priority requestPriority,
+	order *requestOrder,
 ) (SwitchStatus, error) {
 	var status SwitchStatus
 
-	resp, err := c.doGETWithPriority(ctx, tool, requestURL, priority)
+	resp, err := c.doGETWithPriority(ctx, tool, requestURL, order)
 	if err != nil {
 		return status, err
 	}
@@ -272,14 +303,28 @@ func (c *Client) getStatusOnceWithPriority(
 		return status, err
 	}
 
-	// Read at most one byte beyond the configured limit so an oversized
-	// response cannot be mistaken for a complete, valid JSON object.
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBodyBytes+1))
+	body, err := readRPCResponse(resp.Body, "status")
 	if err != nil {
-		return status, fmt.Errorf("read Shelly status response: %w", err)
+		return status, err
 	}
+	result, err := decodeSwitchStatus(body, tool.SwitchID)
+	if err != nil {
+		return status, &responseError{"invalid_response", err}
+	}
+	return result, nil
+}
 
-	return decodeSwitchStatus(body, tool.SwitchID)
+// Read one extra byte to distinguish a complete response at the limit from
+// a valid JSON prefix followed by more data.
+func readRPCResponse(r io.Reader, operation string) ([]byte, error) {
+	body, err := io.ReadAll(io.LimitReader(r, maxResponseBodyBytes+1))
+	if err != nil {
+		return nil, &responseError{"incomplete_response", fmt.Errorf("read Shelly %s response: %w", operation, err)}
+	}
+	if len(body) > maxResponseBodyBytes {
+		return nil, &responseError{"response_too_large", fmt.Errorf("shelly %s response exceeds %d bytes", operation, maxResponseBodyBytes)}
+	}
+	return body, nil
 }
 
 // decodeSwitchStatus rejects incomplete, oversized, or contradictory Shelly
@@ -311,12 +356,24 @@ func decodeSwitchStatus(body []byte, expectedID int) (SwitchStatus, error) {
 }
 
 func (c *Client) Set(ctx context.Context, tool config.Tool, on bool) error {
+	_, err := c.SetOrdered(ctx, tool, on, nil)
+	return err
+}
+
+// SetOrdered returns the admitted command's revision even if the RPC fails.
+func (c *Client) SetOrdered(ctx context.Context, tool config.Tool, on bool, source RevisionSource) (uint64, error) {
+	order := requestOrder{priority: requestPriorityFBS, source: source}
+	err := c.set(ctx, tool, on, &order)
+	return order.revision, err
+}
+
+func (c *Client) set(ctx context.Context, tool config.Tool, on bool, order *requestOrder) error {
 	ctx, cancel := c.withRequestTimeout(ctx)
 	defer cancel()
 
 	requestURL, err := rpcURL(
 		tool,
-		"Switch.Set",
+		switchSetMethod,
 		url.Values{
 			"id": []string{strconv.Itoa(tool.SwitchID)},
 			"on": []string{strconv.FormatBool(on)},
@@ -326,7 +383,7 @@ func (c *Client) Set(ctx context.Context, tool config.Tool, on bool) error {
 		return err
 	}
 
-	resp, err := c.doGET(ctx, tool, requestURL)
+	resp, err := c.doGETWithPriority(ctx, tool, requestURL, order)
 	if err != nil {
 		return err
 	}
@@ -338,7 +395,19 @@ func (c *Client) Set(ctx context.Context, tool config.Tool, on bool) error {
 		return err
 	}
 
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBodyBytes))
+	body, err := readRPCResponse(resp.Body, "set")
+	if err != nil {
+		return err
+	}
+	// was_on describes the previous state, not independent confirmation of the new output.
+	var result struct {
+		WasOn *bool           `json:"was_on"`
+		Error json.RawMessage `json:"error"`
+		Code  json.RawMessage `json:"code"`
+	}
+	if json.Unmarshal(body, &result) != nil || result.WasOn == nil || result.Error != nil || result.Code != nil {
+		return &responseError{"invalid_response", errors.New("invalid Shelly Switch.Set acknowledgment")}
+	}
 	return nil
 }
 
@@ -348,7 +417,7 @@ func (c *Client) Reboot(ctx context.Context, tool config.Tool) error {
 
 	requestURL, err := rpcURL(
 		tool,
-		"Shelly.Reboot",
+		rebootMethod,
 		url.Values{
 			"delay_ms": []string{strconv.FormatInt(rebootDelay.Milliseconds(), 10)},
 		},
@@ -357,7 +426,7 @@ func (c *Client) Reboot(ctx context.Context, tool config.Tool) error {
 		return err
 	}
 
-	resp, err := c.doGET(ctx, tool, requestURL)
+	resp, err := c.doGETWithPriority(ctx, tool, requestURL, &requestOrder{priority: requestPriorityFBS})
 	if err != nil {
 		return err
 	}
@@ -367,7 +436,13 @@ func (c *Client) Reboot(ctx context.Context, tool config.Tool) error {
 		return responseHTTPError("reboot", resp)
 	}
 
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBodyBytes))
+	body, err := readRPCResponse(resp.Body, "reboot")
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(bytes.Trim(body, " \r\n\t"), []byte("null")) {
+		return &responseError{"invalid_response", errors.New("invalid Shelly.Reboot acknowledgment")}
+	}
 	return nil
 }
 
@@ -378,10 +453,9 @@ func (c *Client) handleHTTPError(tool config.Tool, err error) {
 
 	if IsAuthenticationThrottled(err) {
 		log.Printf(
-			"tool=%s shelly_authentication_throttled ip=%s action=reboot_after_retry error=%v",
-			tool.InterlockName,
-			tool.IP,
-			err,
+			"port=%d shelly_authentication_throttled action=reboot_after_retry failure=%s",
+			tool.Port,
+			FailureFields(err),
 		)
 	}
 
@@ -402,10 +476,9 @@ func (c *Client) scheduleReboot(tool config.Tool, cause error) {
 	if state.inFlight {
 		c.recoveryMu.Unlock()
 		log.Printf(
-			"tool=%s shelly_reboot_suppressed ip=%s reason=in_flight cause=%v",
-			tool.InterlockName,
-			tool.IP,
-			cause,
+			"port=%d shelly_reboot_suppressed reason=in_flight failure=%s",
+			tool.Port,
+			FailureFields(cause),
 		)
 		return
 	}
@@ -414,11 +487,10 @@ func (c *Client) scheduleReboot(tool config.Tool, cause error) {
 		remaining := c.rebootCooldown - now.Sub(state.lastAttempt)
 		c.recoveryMu.Unlock()
 		log.Printf(
-			"tool=%s shelly_reboot_suppressed ip=%s reason=cooldown remaining=%s cause=%v",
-			tool.InterlockName,
-			tool.IP,
+			"port=%d shelly_reboot_suppressed reason=cooldown remaining=%s failure=%s",
+			tool.Port,
 			remaining.Round(time.Second),
-			cause,
+			FailureFields(cause),
 		)
 		return
 	}
@@ -429,10 +501,9 @@ func (c *Client) scheduleReboot(tool config.Tool, cause error) {
 	c.recoveryMu.Unlock()
 
 	log.Printf(
-		"tool=%s shelly_reboot_scheduled ip=%s cause=%v",
-		tool.InterlockName,
-		tool.IP,
-		cause,
+		"port=%d shelly_reboot_scheduled failure=%s",
+		tool.Port,
+		FailureFields(cause),
 	)
 
 	go func() {
@@ -449,18 +520,16 @@ func (c *Client) scheduleReboot(tool config.Tool, cause error) {
 
 		if err != nil {
 			log.Printf(
-				"tool=%s shelly_reboot_failed ip=%s error=%v",
-				tool.InterlockName,
-				tool.IP,
-				err,
+				"port=%d shelly_reboot_failed failure=%s",
+				tool.Port,
+				FailureFields(err),
 			)
 			return
 		}
 
 		log.Printf(
-			"tool=%s shelly_reboot_requested ip=%s delay=%s",
-			tool.InterlockName,
-			tool.IP,
+			"port=%d shelly_reboot_requested delay=%s",
+			tool.Port,
 			rebootDelay,
 		)
 	}()
@@ -560,33 +629,27 @@ func effectiveRedirectPort(u *url.URL) string {
 	}
 }
 
-func (c *Client) doGET(
-	ctx context.Context,
-	tool config.Tool,
-	requestURL string,
-) (*http.Response, error) {
-	return c.doGETWithPriority(
-		ctx,
-		tool,
-		requestURL,
-		requestPriorityFBS,
-	)
-}
-
 func (c *Client) doGETWithPriority(
 	ctx context.Context,
 	tool config.Tool,
 	requestURL string,
-	priority requestPriority,
+	order *requestOrder,
 ) (*http.Response, error) {
 	state := c.authState(deviceKey(tool))
 
-	requestCtx, release, err := state.acquireRequest(ctx, priority)
+	requestCtx, release, err := state.acquireRequest(ctx, order.priority)
 	if err != nil {
 		return nil, fmt.Errorf(
 			"wait for Shelly request slot: %w",
 			err,
 		)
+	}
+
+	// This is the ordering point for both reads and commands. A retry
+	// reacquires the slot and supersedes its previous attempt. Allocate only
+	// the revision here. Publishing to the store never holds the device gate.
+	if order.source != nil {
+		order.revision = order.source.NextRevision()
 	}
 
 	var resp *http.Response
@@ -631,7 +694,7 @@ func (c *Client) doGETWithPriority(
 	}
 
 	body := resp.Body
-	if priority == requestPriorityAdmin {
+	if order.priority == requestPriorityAdmin {
 		body = &contextCauseBody{
 			ReadCloser: body,
 			ctx:        requestCtx,
@@ -792,6 +855,12 @@ func (c *Client) sendGET(
 		return nil, err
 	}
 
+	if req.URL.Path == "/rpc/"+switchSetMethod || req.URL.Path == "/rpc/"+rebootMethod {
+		// These GETs mutate state. An empty, non-rewindable body prevents
+		// net/http from replaying them after a reused connection fails.
+		req.Body = io.NopCloser(strings.NewReader(""))
+	}
+
 	if authorization != "" {
 		req.Header.Set("Authorization", authorization)
 	}
@@ -915,6 +984,9 @@ func (s *deviceAuthState) acquireRequest(
 	ctx context.Context,
 	priority requestPriority,
 ) (context.Context, func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
 	if priority == requestPriorityAdmin {
 		return s.acquireAdmin(ctx)
 	}
@@ -924,10 +996,6 @@ func (s *deviceAuthState) acquireRequest(
 func (s *deviceAuthState) acquireAdmin(
 	ctx context.Context,
 ) (context.Context, func(), error) {
-	if err := ctx.Err(); err != nil {
-		return nil, nil, err
-	}
-
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -976,6 +1044,12 @@ func (s *deviceAuthState) acquireFBS(
 		s.mu.Lock()
 		s.fbsWaiters--
 		s.mu.Unlock()
+		// Both select cases can become ready while queued. A canceled
+		// waiter must hand back the slot without ordering a device result.
+		if err := ctx.Err(); err != nil {
+			s.release()
+			return nil, nil, err
+		}
 		return ctx, s.release, nil
 
 	case <-ctx.Done():
@@ -1107,15 +1181,14 @@ func (t *requestTiming) wrapError(host string, err error) error {
 		phase = "response_body"
 	}
 
-	return fmt.Errorf(
-		"shelly request host=%s phase=%s elapsed=%s connection_reused=%t tls_resumed=%t: %w",
-		host,
-		phase,
-		time.Since(t.started).Round(time.Millisecond),
-		t.connectionReused,
-		t.tlsResumed,
-		err,
-	)
+	return &transportError{
+		host:    host,
+		phase:   phase,
+		elapsed: time.Since(t.started).Round(time.Millisecond),
+		reused:  t.connectionReused,
+		resumed: t.tlsResumed,
+		cause:   err,
+	}
 }
 
 func requestURI(rawURL string) (string, error) {

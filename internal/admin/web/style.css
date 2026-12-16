@@ -66,6 +66,14 @@ h2 {
     letter-spacing: -0.025em;
 }
 
+#restartNotice {
+    padding: 0.85rem 1rem;
+    background: #fff5d6;
+    color: #613d00;
+    border-left: 4px solid var(--warning);
+    border-radius: 0.4rem;
+}
+
 .table-section {
     margin-bottom: 1.5rem;
 }
@@ -299,7 +307,27 @@ td:nth-child(6) {
 }
 
 #statusTable td:nth-child(7) {
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+}
+
+#statusTable td:nth-child(8) {
     max-width: 620px;
+}
+
+#statusTable .muted {
+    color: var(--muted);
+    font-weight: 500;
+}
+
+#statusTable .warning {
+    color: #805100;
+    background: #fff5d6;
+}
+
+#statusTable .acknowledged {
+    color: var(--accent);
+    background: var(--accent-soft);
 }
 
 /* Mobile/tablet cleanup */
@@ -415,6 +443,11 @@ footer a:hover {
 
 footer a:active {
     transform: translateY(1px);
+}
+
+.status-hint {
+    font-size: 0.9rem;
+    margin: 0.7rem 0;
 }
 
 /* Passive X.509 certificate status. */

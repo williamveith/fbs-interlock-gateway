@@ -1,0 +1,137 @@
+#!/bin/bash
+# Appended to both Unix updaters at build time. Keep this compatible with Bash 3.2.
+# The platform template supplies service control, staging, hashing and cleanup.
+check_gateway() {
+  wait_for_admin && [[ -s "$DB_PATH" && "$(gateway_state)" == active ]]
+}
+
+verify_hash() {
+  local actual
+  actual="$(sha256_file "$1")" || return 1
+  [[ "$actual" == "$2" ]]
+}
+
+# The stopped process may have left a SQLite rollback journal. Preserve the
+# complete set, including absence, before allowing a new binary to open it.
+backup_database() {
+  local suffix
+  for suffix in "" -journal -wal -shm; do
+    if [[ -e "${DB_PATH}${suffix}" ]]; then
+      [[ -f "${DB_PATH}${suffix}" && ! -L "${DB_PATH}${suffix}" ]]
+      cp -a "${DB_PATH}${suffix}" "$RECOVERY_DIR/db${suffix}"
+      cmp "${DB_PATH}${suffix}" "$RECOVERY_DIR/db${suffix}"
+    fi
+  done
+}
+
+restore_database() {
+  local suffix
+  for suffix in "" -journal -wal -shm; do
+    rm -f "${DB_PATH}${suffix}" || return 1
+    if [[ -f "$RECOVERY_DIR/db${suffix}" ]]; then
+      cp -a "$RECOVERY_DIR/db${suffix}" "${DB_PATH}${suffix}" || return 1
+      cmp "$RECOVERY_DIR/db${suffix}" "${DB_PATH}${suffix}" || return 1
+    fi
+  done
+}
+
+recover_gateway() {
+  local state
+  if [[ "$START_ATTEMPTED" == true ]]; then
+    stop_after_start || return 1
+  fi
+  state="$(gateway_state)" || return 1
+  if [[ "$REPLACING" == true ]]; then
+    [[ "$state" == inactive ]] || return 1
+    # A failed rename may have left the original intact. Otherwise restore
+    # by rename without allocating another executable's worth of disk space.
+    if ! cmp -s "$CURRENT_BIN" "$BACKUP"; then
+      ln "$BACKUP" "$RECOVERY_DIR/restore" || return 1
+      mv -f "$RECOVERY_DIR/restore" "$CURRENT_BIN" || return 1
+      cmp "$CURRENT_BIN" "$BACKUP" || return 1
+    fi
+    if [[ "$START_ATTEMPTED" == true ]]; then
+      restore_database || return 1
+    fi
+  fi
+  if [[ "$PRIOR_STATE" == active ]]; then
+    if [[ "$state" == inactive ]]; then
+      start_gateway || return 1
+    fi
+    check_gateway || return 1
+  fi
+}
+
+finish_update() {
+  local rc=$?
+  trap - EXIT
+  trap '' HUP INT TERM
+  # Recovery checks each command explicitly. Preserve the original exit status.
+  set +e
+  if [[ "$RECOVERY_ARMED" == true ]]; then
+    if [[ "$rc" == 0 ]]; then rc=1; fi
+    echo "Maintenance failed. Recovering the previous gateway state." >&2
+    if ! recover_gateway; then
+      echo "ERROR: Recovery failed. Inspect $RECOVERY_DIR and $BACKUP before retrying." >&2
+      cleanup
+      exit "$rc"
+    fi
+    echo "Previous gateway state restored." >&2
+  fi
+  rm -rf "$RECOVERY_DIR"
+  cleanup
+  exit "$rc"
+}
+
+RECOVERY_ARMED=false
+REPLACING=false
+START_ATTEMPTED=false
+BACKUP="${CURRENT_BIN}.backup.$(date -u +%Y%m%dT%H%M%SZ)"
+RECOVERY_DIR="$(mktemp -d "$INSTALL_DIR/.update.XXXXXXXX")"
+trap finish_update EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+if [[ "$UPDATE_REQUIRED" == true ]]; then
+  [[ ! -e "$BACKUP" && ! -L "$BACKUP" ]] || { echo "Backup already exists: $BACKUP" >&2; exit 1; }
+  stage_binary "$RECOVERY_DIR/new"
+  verify_hash "$RECOVERY_DIR/new" "$EXPECTED_SHA" ||
+    { echo "Staged binary verification failed." >&2; exit 1; }
+fi
+
+PRIOR_STATE="$(gateway_state)"
+RECOVERY_ARMED=true
+if [[ "$PRIOR_STATE" == active ]]; then
+  stop_gateway
+fi
+[[ "$(gateway_state)" == inactive ]] || { echo "Gateway did not stop." >&2; exit 1; }
+
+if [[ "$UPDATE_REQUIRED" == true ]]; then
+  echo "Backing up the existing binary to $BACKUP"
+  cp -a "$CURRENT_BIN" "$RECOVERY_DIR/previous"
+  verify_hash "$RECOVERY_DIR/previous" "$CURRENT_SHA" ||
+    { echo "Binary backup verification failed." >&2; exit 1; }
+  mv "$RECOVERY_DIR/previous" "$BACKUP"
+  backup_database
+fi
+
+if declare -F rotate_gateway_logs >/dev/null; then
+  rotate_gateway_logs
+fi
+
+if [[ "$UPDATE_REQUIRED" == true ]]; then
+  REPLACING=true
+  mv -f "$RECOVERY_DIR/new" "$CURRENT_BIN"
+  verify_hash "$CURRENT_BIN" "$EXPECTED_SHA" ||
+    { echo "Installed binary verification failed." >&2; exit 1; }
+fi
+
+if [[ "$PRIOR_STATE" == active ]]; then
+  START_ATTEMPTED=true
+  start_gateway
+  check_gateway || { echo "Gateway failed startup or database validation." >&2; exit 1; }
+fi
+
+RECOVERY_ARMED=false
+echo "Maintenance complete. Previous service state: $PRIOR_STATE."

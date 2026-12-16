@@ -14,11 +14,13 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/williamveith/fbs-interlock-gateway/internal/config"
+	"github.com/williamveith/fbs-interlock-gateway/internal/httpserver"
 	"github.com/williamveith/fbs-interlock-gateway/internal/shelly"
 	"github.com/williamveith/fbs-interlock-gateway/internal/status"
 )
@@ -35,27 +37,35 @@ const (
 	readTimeout       = 10 * time.Second
 	writeTimeout      = 10 * time.Second
 	idleTimeout       = 30 * time.Second
-	shutdownTimeout   = 3 * time.Second
 	restartDelay      = 500 * time.Millisecond
 	logExportTimeout  = 5 * time.Minute
 )
 
+const configRevisionHeader = "X-Config-Revision"
+
+var ErrConfigConflict = errors.New("configuration changed since it was loaded. Reload the page and review your changes before saving again")
+
 type ConfigStore interface {
-	ConfigSnapshot() config.Config
-	UpdateConfig(newCfg config.Config) error
-	SafeOutput() bool
+	EditorSnapshot() (config.Config, string)
+	EditConfig(ctx context.Context, expected string, edit func(config.Config) config.Config) (string, error)
+	ActiveConfigSnapshot() config.Config
+	RestartRequired() bool
 }
 
 type StatusClient interface {
-	GetStatusAdmin(
+	GetStatusAdminOrdered(
 		ctx context.Context,
 		tool config.Tool,
-	) (shelly.SwitchStatus, error)
+		source shelly.RevisionSource,
+	) (shelly.SwitchStatus, uint64, error)
 }
 
 type CertificateClient interface {
 	GetServerCertificate(host string) (shelly.ServerCertificateInfo, bool)
 }
+
+// Only affects the Admin display. Age never triggers device traffic.
+const staleOutputAfter = time.Minute
 
 const certificateRenewalWarning = 90 * 24 * time.Hour
 
@@ -72,7 +82,13 @@ type CertificateStatus struct {
 
 type toolStatusWithCertificate struct {
 	status.ToolStatus
+	OutputStale bool              `json:"output_stale"`
 	Certificate CertificateStatus `json:"certificate"`
+}
+
+func outputStale(row status.ToolStatus, now time.Time) bool {
+	return row.Enabled && row.Connected && !row.UpdatedAt.IsZero() &&
+		now.Sub(row.UpdatedAt) >= staleOutputAfter
 }
 
 func certificateState(tool status.ToolStatus, client CertificateClient, now time.Time) CertificateStatus {
@@ -126,8 +142,10 @@ type Server struct {
 	restartRequested chan<- struct{}
 	logExporter      LogExporter
 
-	statusMu              sync.Mutex
-	statusRefreshInFlight bool
+	statusMu      sync.Mutex
+	refreshDone   chan struct{}
+	cancelRefresh context.CancelFunc
+	stopping      bool
 }
 
 type ToolStatus = status.ToolStatus
@@ -243,41 +261,10 @@ func (s *Server) Run(ctx context.Context) error {
 		MaxHeaderBytes:    maxHeaderBytes,
 	}
 
-	serverFinished := make(chan struct{})
-
-	go func() {
-		select {
-		case <-ctx.Done():
-			shutdownCtx, cancel := context.WithTimeout(
-				context.Background(),
-				shutdownTimeout,
-			)
-			defer cancel()
-
-			if err := server.Shutdown(shutdownCtx); err != nil {
-				log.Printf(
-					"admin server graceful shutdown failed: %v",
-					err,
-				)
-
-				if closeErr := server.Close(); closeErr != nil {
-					log.Printf(
-						"admin server forced close failed: %v",
-						closeErr,
-					)
-				}
-			}
-
-		case <-serverFinished:
-		}
-	}()
-
 	log.Printf("admin UI listening on %s", s.addr)
-
-	err = server.ListenAndServe()
-	close(serverFinished)
-
-	if err != nil && !errors.Is(err, http.ErrServerClosed) {
+	err = httpserver.Run(ctx, server)
+	err = errors.Join(err, s.stopRefresh())
+	if err != nil {
 		return fmt.Errorf("admin server error: %w", err)
 	}
 
@@ -308,7 +295,8 @@ func (s *Server) handleConfig(
 }
 
 func (s *Server) handleGetConfig(w http.ResponseWriter) {
-	cfg := s.store.ConfigSnapshot()
+	cfg, revision := s.store.EditorSnapshot()
+	w.Header().Set(configRevisionHeader, revision)
 
 	response := adminConfigResponse{
 		Bind: cfg.Bind,
@@ -361,10 +349,25 @@ func (s *Server) handlePutConfig(
 		return
 	}
 
-	current := s.store.ConfigSnapshot()
-	updated := buildUpdatedConfig(current, request)
+	// Older clients may omit the header. Never treat an empty or duplicate
+	// precondition as an unconditional save.
+	var expected string
+	if values := r.Header.Values(configRevisionHeader); len(values) > 0 {
+		if len(values) != 1 || strings.TrimSpace(values[0]) == "" {
+			http.Error(w, "invalid configuration revision", http.StatusBadRequest)
+			return
+		}
+		expected = values[0]
+	}
 
-	if err := s.store.UpdateConfig(updated); err != nil {
+	revision, err := s.store.EditConfig(r.Context(), expected, func(current config.Config) config.Config {
+		return buildUpdatedConfig(current, request)
+	})
+	if errors.Is(err, ErrConfigConflict) {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	if err != nil {
 		http.Error(
 			w,
 			err.Error(),
@@ -373,6 +376,7 @@ func (s *Server) handlePutConfig(
 		return
 	}
 
+	w.Header().Set(configRevisionHeader, revision)
 	writeJSON(w, http.StatusOK, map[string]bool{
 		"saved":            true,
 		"restart_required": true,
@@ -543,6 +547,7 @@ func (s *Server) handleStatus(
 		return
 	}
 
+	w.Header().Set("X-Restart-Required", strconv.FormatBool(s.store.RestartRequired()))
 	refreshRequested := r.URL.Query().Get("refresh") == "1"
 
 	results, refreshInProgress := s.statusSnapshot(
@@ -570,6 +575,7 @@ func (s *Server) handleStatus(
 	for i, row := range results {
 		response[i] = toolStatusWithCertificate{
 			ToolStatus:  row,
+			OutputStale: outputStale(row, now),
 			Certificate: certificateState(row, certificateClient, now),
 		}
 	}
@@ -581,64 +587,61 @@ func (s *Server) statusSnapshot(
 ) ([]ToolStatus, bool) {
 	s.statusMu.Lock()
 
-	startRefresh := refreshRequested &&
-		!s.statusRefreshInFlight
-
-	var refreshRevision uint64
-	if startRefresh {
-		s.statusRefreshInFlight = true
-		refreshRevision = s.statusStore.NextRevision()
+	if refreshRequested && s.refreshDone == nil && !s.stopping {
+		// A fleet refresh outlives the request that started it. Its lifetime
+		// belongs to this server, not to the browser connection.
+		ctx, cancel := context.WithTimeout(context.Background(), statusRefreshTimeout)
+		s.refreshDone = make(chan struct{})
+		s.cancelRefresh = cancel
+		go s.refreshStatuses(ctx)
 	}
-
-	refreshInProgress := s.statusRefreshInFlight
+	refreshInProgress := s.refreshDone != nil
 	s.statusMu.Unlock()
-
-	if startRefresh {
-		go s.refreshStatuses(refreshRevision)
-	}
 
 	return s.statusStore.Snapshot(), refreshInProgress
 }
 
-func (s *Server) refreshStatuses(revision uint64) {
-	ctx, cancel := context.WithTimeout(
-		context.Background(),
-		statusRefreshTimeout,
-	)
-	defer cancel()
-
+func (s *Server) refreshStatuses(ctx context.Context) {
 	defer func() {
 		s.statusMu.Lock()
-		s.statusRefreshInFlight = false
+		s.cancelRefresh()
+		s.cancelRefresh = nil
+		close(s.refreshDone)
+		s.refreshDone = nil
 		s.statusMu.Unlock()
 	}()
 
-	if err := s.collectStatuses(ctx, revision); err != nil {
-		log.Printf(
-			"admin status refresh failed: %v",
-			err,
-		)
+	if err := s.collectStatuses(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		log.Printf("admin status refresh failed: %v", err)
 	}
 }
 
-func (s *Server) collectStatuses(
-	ctx context.Context,
-	revision uint64,
-) error {
-	cfg := s.store.ConfigSnapshot()
-	safeOutput := s.store.SafeOutput()
+func (s *Server) stopRefresh() error {
+	s.statusMu.Lock()
+	s.stopping = true
+	cancel, done := s.cancelRefresh, s.refreshDone
+	s.statusMu.Unlock()
+	if done == nil {
+		return nil
+	}
+	cancel()
+	select {
+	case <-done:
+		return nil
+	case <-time.After(time.Second):
+		return errors.New("admin status refresh did not exit after cancellation")
+	}
+}
+
+func (s *Server) collectStatuses(ctx context.Context) error {
+	cfg := s.store.ActiveConfigSnapshot()
+	safeOutput := config.SafeOutput(cfg)
 	enabledCount := 0
 
 	for _, tool := range cfg.Tools {
 		if tool.Enabled {
 			enabledCount++
-			continue
 		}
-
-		s.statusStore.Record(
-			adminToolStatus(tool),
-			revision,
-		)
 	}
 
 	if enabledCount == 0 {
@@ -664,10 +667,14 @@ func (s *Server) collectStatuses(
 					return
 				}
 
-				switchStatus, err :=
-					s.statusClient.GetStatusAdmin(ctx, tool)
+				switchStatus, revision, err :=
+					s.statusClient.GetStatusAdminOrdered(ctx, tool, s.statusStore)
 
-				if errors.Is(err, shelly.ErrAdminStatusDeferred) {
+				// Server shutdown is not evidence of a device failure.
+				if errors.Is(ctx.Err(), context.Canceled) {
+					return
+				}
+				if revision == 0 || errors.Is(err, shelly.ErrAdminStatusDeferred) {
 					continue
 				}
 
@@ -707,17 +714,6 @@ sendJobs:
 	workers.Wait()
 
 	return ctx.Err()
-}
-
-func adminToolStatus(tool config.Tool) ToolStatus {
-	return ToolStatus{
-		InterlockName: tool.InterlockName,
-		IP:            tool.IP,
-		Protocol:      config.ToolProtocol(tool),
-		Port:          tool.Port,
-		SwitchID:      tool.SwitchID,
-		Enabled:       tool.Enabled,
-	}
 }
 
 func (s *Server) handleLogExport(
@@ -913,9 +909,7 @@ func setAPINoStoreHeaders(w http.ResponseWriter) {
 func hostValidationMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(
 		func(w http.ResponseWriter, r *http.Request) {
-			host := strings.ToLower(
-				strings.TrimSpace(r.Host),
-			)
+			host := normalizeAdminHost(r.Host)
 
 			switch host {
 			case "127.0.0.1:18090",
@@ -1008,10 +1002,8 @@ func originMatchesRequest(
 		return false
 	}
 
-	return strings.EqualFold(
-		parsedOrigin.Host,
-		r.Host,
-	)
+	return strings.ToLower(parsedOrigin.Host) ==
+		normalizeAdminHost(r.Host)
 }
 
 func (s *Server) securityHeadersMiddleware(
@@ -1064,4 +1056,8 @@ func isLoopbackAdminAddress(addr string) bool {
 
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+func normalizeAdminHost(host string) string {
+	return strings.ToLower(strings.Trim(host, " \t"))
 }

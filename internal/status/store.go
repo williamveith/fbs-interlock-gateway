@@ -3,11 +3,23 @@ package status
 import (
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/williamveith/fbs-interlock-gateway/internal/config"
 )
 
 const notYetRefreshedError = "status not yet refreshed"
+
+// OutputSource distinguishes device evidence from software defaults.
+type OutputSource string
+
+const (
+	NotObserved  OutputSource = "not_observed"
+	Disabled     OutputSource = "disabled"
+	Observed     OutputSource = "observed"
+	Acknowledged OutputSource = "acknowledged"
+	Fallback     OutputSource = "fallback"
+)
 
 // ToolStatus is the shared in-memory representation returned by the admin API.
 // revision is intentionally private so it is never serialized to the browser.
@@ -21,6 +33,9 @@ type ToolStatus struct {
 	Connected     bool   `json:"connected"`
 	Output        bool   `json:"output"`
 	Error         string `json:"error,omitempty"`
+
+	OutputSource OutputSource `json:"output_source"`
+	UpdatedAt    time.Time    `json:"updated_at,omitzero"`
 
 	revision uint64
 }
@@ -45,11 +60,7 @@ func New(cfg config.Config, safeOutput bool) *Store {
 	}
 
 	for _, tool := range cfg.Tools {
-		row := toolStatus(tool)
-		if tool.Enabled {
-			row.Output = safeOutput
-			row.Error = notYetRefreshedError
-		}
+		row := Placeholder(tool, safeOutput)
 
 		if _, exists := store.statuses[tool.Port]; !exists {
 			store.order = append(store.order, tool.Port)
@@ -60,20 +71,43 @@ func New(cfg config.Config, safeOutput bool) *Store {
 	return store
 }
 
-// NextRevision returns a monotonically increasing revision used to order
-// concurrent updates. A result with an older revision cannot overwrite a newer
-// result for the same tool.
+// NextRevision is called at device admission, once per attempt. Keep it
+// independent of the snapshot lock. Callers publish after releasing the device
+// slot, so Record must compare revisions even for two FBS requests.
 func (s *Store) NextRevision() uint64 {
 	return s.next.Add(1)
 }
 
-// RecordSuccess records a successful Shelly status or set operation.
+// Placeholder describes a configured tool before any device result exists.
+func Placeholder(tool config.Tool, safeOutput bool) ToolStatus {
+	row := toolStatus(tool)
+	row.OutputSource = Disabled
+	if tool.Enabled {
+		row.OutputSource = NotObserved
+		row.Output = safeOutput
+		row.Error = notYetRefreshedError
+	}
+	return row
+}
+
+// RecordSuccess records an independently observed Switch.GetStatus result.
 func (s *Store) RecordSuccess(
 	tool config.Tool,
 	output bool,
 	revision uint64,
 ) {
+	s.recordSuccess(tool, output, revision, Observed)
+}
+
+// RecordAcknowledgment records the requested state accepted by Switch.Set.
+// The device has not independently reported the resulting output.
+func (s *Store) RecordAcknowledgment(tool config.Tool, output bool, revision uint64) {
+	s.recordSuccess(tool, output, revision, Acknowledged)
+}
+
+func (s *Store) recordSuccess(tool config.Tool, output bool, revision uint64, source OutputSource) {
 	row := toolStatus(tool)
+	row.OutputSource = source
 	row.Connected = true
 	row.Output = output
 	s.Record(row, revision)
@@ -88,6 +122,7 @@ func (s *Store) RecordFailure(
 	revision uint64,
 ) {
 	row := toolStatus(tool)
+	row.OutputSource = Fallback
 	row.Output = safeOutput
 	if err != nil {
 		row.Error = err.Error()
@@ -95,9 +130,8 @@ func (s *Store) RecordFailure(
 	s.Record(row, revision)
 }
 
-// Record merges a complete status result into the store. It is used by the
-// admin fleet refresh, while FBS handlers normally use RecordSuccess or
-// RecordFailure.
+// Record publishes evidence and output together. Cache reads and rejected
+// revisions must never advance the timestamp of the last accepted result.
 func (s *Store) Record(row ToolStatus, revision uint64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -111,6 +145,10 @@ func (s *Store) Record(row ToolStatus, revision uint64) {
 		s.order = append(s.order, row.Port)
 	}
 
+	switch row.OutputSource {
+	case Observed, Acknowledged, Fallback:
+		row.UpdatedAt = time.Now().UTC()
+	}
 	row.revision = revision
 	s.statuses[row.Port] = row
 }

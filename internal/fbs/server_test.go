@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/williamveith/fbs-interlock-gateway/internal/config"
 	"github.com/williamveith/fbs-interlock-gateway/internal/shelly"
@@ -19,20 +20,23 @@ type fakeShellyClient struct {
 	setCalls  []bool
 }
 
-func (f *fakeShellyClient) GetStatus(
-	context.Context,
-	config.Tool,
-) (shelly.SwitchStatus, error) {
-	return f.status, f.statusErr
+func (f *fakeShellyClient) GetStatusOrdered(
+	_ context.Context,
+	_ config.Tool,
+	source shelly.RevisionSource,
+) (shelly.SwitchStatus, uint64, error) {
+	revision := source.NextRevision()
+	return f.status, revision, f.statusErr
 }
 
-func (f *fakeShellyClient) Set(
+func (f *fakeShellyClient) SetOrdered(
 	_ context.Context,
 	_ config.Tool,
 	on bool,
-) error {
+	source shelly.RevisionSource,
+) (uint64, error) {
 	f.setCalls = append(f.setCalls, on)
-	return f.setErr
+	return source.NextRevision(), f.setErr
 }
 
 func testTool() config.Tool {
@@ -88,7 +92,7 @@ func TestStatusReturnsShellyOutputAndUpdatesSharedStatus(t *testing.T) {
 	}
 
 	row := sharedStatus.Snapshot()[0]
-	if !row.Connected || !row.Output || row.Error != "" {
+	if row.OutputSource != statusstore.Observed || !row.Connected || !row.Output || row.Error != "" {
 		t.Fatalf("shared status = %#v", row)
 	}
 }
@@ -149,7 +153,7 @@ func TestOnAndOffCommandsUpdateSharedStatus(t *testing.T) {
 			}
 
 			row := sharedStatus.Snapshot()[0]
-			if !row.Connected || row.Output != tt.want || row.Error != "" {
+			if row.OutputSource != statusstore.Acknowledged || !row.Connected || row.Output != tt.want || row.Error != "" {
 				t.Fatalf("shared status = %#v", row)
 			}
 		})
@@ -368,5 +372,26 @@ func TestShellySetFailureReturnsAndRecordsConfiguredSafeState(
 	row := sharedStatus.Snapshot()[0]
 	if row.Connected || row.Output || row.Error != "set failed" {
 		t.Fatalf("shared failure status = %#v", row)
+	}
+}
+
+func TestIncompleteSetAcknowledgmentRecordsFailure(t *testing.T) {
+	device := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "64")
+		w.Write([]byte(`{"was_on":false}`))
+	}))
+	defer device.Close()
+	tool := testTool()
+	tool.IP = device.Listener.Addr().String()
+	server, store := newTestServer(false, shelly.NewClient(time.Second))
+	store.RecordSuccess(tool, true, store.NextRevision())
+	res := httptest.NewRecorder()
+	server.handleFBSRequest(res, httptest.NewRequest(http.MethodGet, "/on", nil), tool)
+	if res.Code != http.StatusOK || res.Body.String() != string(fbsOff) {
+		t.Fatalf("unexpected FBS fallback: %d %s", res.Code, res.Body)
+	}
+	row := store.Snapshot()[0]
+	if row.Connected || row.Output || row.Error == "" {
+		t.Fatalf("expected disconnected fallback, got %+v", row)
 	}
 }

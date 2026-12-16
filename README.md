@@ -166,8 +166,8 @@ Use this README for gateway application behavior and architecture, including the
 - cache-only Admin UI polling that does not contact Shelly devices
 - explicit on-demand fleet refresh with up to 32 concurrent workers
 - incremental fleet-refresh publishing that preserves completed partial results
-- revision-protected status merging so older Admin scans cannot overwrite newer FBS results
-- visible disconnected, safe-output, protocol, and error states
+- revision-protected status merging so delayed results cannot overwrite newer evidence
+- distinct observed, acknowledged, fallback, and older cached outputs
 - editable per-tool protocol and gateway mutual-TLS file paths
 - password masking and preservation in the Admin API
 - an authoritative local SQLite configuration store in `gateway.sqlite3`
@@ -551,6 +551,9 @@ internal/gateway/
   application lifecycle, listener startup, restart, configuration ownership,
   and shared dependencies
 
+internal/httpserver/
+  shared HTTP listener shutdown and bounded connection draining
+
 internal/process/
   listener-port process utilities
 
@@ -889,11 +892,28 @@ FBS request
 
 An ordinary browser status poll does not contact a Shelly. This preserves a near-live operational view without restoring the previous fleet-wide status scan every three seconds.
 
+Live Status shows the time of the last result in the browser’s local time. Only a recent device observation receives plain **On** or **Off** styling.
+
+| Evidence | Output shown in Admin |
+|---|---|
+| Successful status read | On or Off |
+| Accepted command | On (acknowledged) or Off (acknowledged) |
+| Failed device operation | Unknown (fallback reported) |
+| Waiting for the first result | Not observed |
+| Disabled tool | Disabled |
+| Successful result at least one minute old | On or Off with “last known” for an observation or “last acknowledged” for a command |
+
+The Connected column shows a dash when connectivity is unknown, disabled or stale. A failure stays unknown until a new success. The one-minute threshold affects presentation only. It does not trigger probes, expire the cache or change FBS responses.
+
 The first page load and the **Refresh Status** button use an explicit fleet refresh. During that refresh, the browser checks the in-memory snapshot once per second until the server reports completion. Those checks do not start additional device requests.
 
 Fleet workers write each successful or failed device result directly into the shared status store as soon as it completes. Healthy rows therefore become visible while slower devices are still pending, and completed rows remain available if the two-minute refresh context expires.
 
-The shared store uses monotonically increasing revisions. A slow manual refresh that started earlier cannot overwrite a newer FBS result that completed later.
+The Shelly scheduler assigns a status revision when each read or command acquires its device slot. The shared store compares revisions per tool. A delayed observation, acknowledgment or communication failure cannot replace a newer result. A status retry gets a new revision when it reacquires the slot.
+
+Each Admin probe has its own revision. For example, if an FBS command runs while a fleet refresh is scanning other devices, a later probe of that tool can report the observed output. A deferred or preempted Admin probe leaves the existing row intact. An FBS request that never acquires a slot still receives the configured fallback without changing the device row.
+
+The gateway requires a complete 2xx response of at most 4096 bytes. `Switch.Set` must return a JSON object with a Boolean `was_on` (the previous state). `Shelly.Reboot` must return JSON `null`. An interrupted or invalid acknowledgment leaves the outcome unknown. The gateway does not replay the command in response to that uncertainty. For a failed set, FBS receives the configured fallback and Admin records a communication failure.
 
 A successful `/on` or `/off` result represents the state accepted by `Switch.Set`. Use **Refresh Status** when an independent `Switch.GetStatus` verification is required.
 
@@ -978,7 +998,7 @@ POST /api/restart
 
 ## `GET /api/config`
 
-Returns the loaded configuration without returning stored passwords. The response includes normalized per-tool protocols and the gateway `defaults.shelly_tls` paths.
+Returns the latest saved configuration without returning stored passwords. Until restart, this may differ from the configuration used by the running gateway. The response includes normalized per-tool protocols and the gateway `defaults.shelly_tls` paths.
 
 A tool with a stored password reports:
 
@@ -990,7 +1010,13 @@ A tool with a stored password reports:
 
 An omitted tool protocol is returned as `http`.
 
+The response includes an opaque `X-Config-Revision` header. Each successful save and each gateway startup creates a new revision, including for password-only changes.
+
 ## `PUT /api/config`
+
+The Admin editor sends the revision from its last successful GET or PUT in `X-Config-Revision`. A stale revision returns HTTP 409 without saving or requesting a restart. Copy any unsaved edits before reloading, then review them against the latest values. Successful PUT responses include the new revision. Older API clients may omit the header and can still overwrite newer edits.
+
+Within one gateway process, saves run one at a time from password matching through persistence and publication. Editor reads continue to return the previous snapshot and revision while a save is in progress.
 
 Accepts edited configuration, validates it, preserves existing passwords unless replacement or clearing is explicitly requested, and replaces the authoritative configuration in one SQLite transaction. After a successful database commit, the configured compatibility mirror is regenerated as YAML and its previous contents are preserved as `config.yaml.bak` when possible. The SQLite commit remains authoritative even if the compatibility-mirror write later fails.
 
@@ -1001,7 +1027,9 @@ The request can update:
 - gateway client-certificate path
 - gateway client-key path
 
-A successful response indicates that a restart is required.
+A successful response indicates that a restart is required. The Admin UI requests it automatically. Direct API clients must request the restart separately. If the restart is delayed or fails, the editor retains the saved values. FBS listeners, Shelly connections, manual refreshes, certificates and fallback reporting continue to use the startup configuration.
+
+Admin shows a restart notice after each successful save, including an unchanged save. The existing status requests carry the `X-Restart-Required` response header so the notice survives a page reload and clears when a newly started gateway reports `false`.
 
 ## `GET /api/status`
 
@@ -1017,7 +1045,10 @@ Returns the current shared in-memory snapshot and does not contact Shelly device
     "switch_id": 0,
     "enabled": true,
     "connected": true,
-    "output": false
+    "output": false,
+    "output_source": "observed",
+    "updated_at": "2026-09-04T14:20:00Z",
+    "output_stale": false
   }
 ]
 ```
@@ -1030,7 +1061,9 @@ X-Status-Refresh-In-Progress: false
 
 Enabled tools begin with the configured safe output and `status not yet refreshed` until an FBS operation or explicit fleet refresh records a result. Disabled tools remain visible without a placeholder error.
 
-When an interlock operation fails, `connected` is `false`, the configured safe output is reported, and the error is included.
+The existing Boolean `output` is retained for compatibility. Interpret it with `output_source` (`observed`, `acknowledged`, `fallback`, `not_observed` or `disabled`). After a failure, `connected` is false and `output` carries the configured software fallback. The physical output is unknown.
+
+The gateway records `updated_at` in UTC when it accepts a result, including a failure. Placeholders have no timestamp. The gateway calculates `output_stale` on each status response for successful results at least one minute old. Reading the cache does not change the timestamp.
 
 ## `GET /api/status?refresh=1`
 
@@ -1044,11 +1077,15 @@ X-Status-Refresh-In-Progress: true
 
 Additional explicit refresh requests share the in-progress scan rather than creating duplicate Shelly traffic. The browser performs cache-only follow-up reads until the header changes to `false`.
 
-Refresh results are merged by tool and revision. A result from an older scan cannot overwrite a newer FBS-derived status.
+Refresh results are merged by tool in device execution order. The start time of a fleet refresh does not determine the order of individual observations.
 
 ## `POST /api/restart`
 
 Requests a clean process restart. The platform service supervisor starts the process again in an installed deployment.
+
+On restart, interrupt, termination or a listener failure, the gateway stops accepting requests. Admin and FBS listeners drain concurrently. Each gives active requests up to three seconds to finish with their existing deadlines. If graceful shutdown fails, the server logs the error, cancels request contexts, closes remaining connections and waits up to one additional second for handlers to exit. A forced shutdown returns an error. An interrupted device command may have an unknown outcome.
+
+Admin also cancels any outstanding fleet refresh and waits up to one second for its workers. The gateway waits for all listener shutdown paths before closing SQLite and draining the log archive. An unresponsive handler that exceeds the final wait is reported and can still be interrupted by process exit.
 
 # Configuration storage
 
@@ -1865,9 +1902,10 @@ download candidate
     +-> authenticated downgrade is rejected
     |
     v
-backup -> install/stage -> verify installed SHA
+stage and verify -> record prior state -> stop -> verify backups -> replace and verify
     |
-    +-> restart/health failure -> rollback
+    +-> failure before replacement -> resume prior service state
+    +-> failure after replacement -> restore previous files and service state
 ```
 
 The updaters do not require GitHub CLI, Cosign, GPG, OpenSSL, or another signature-verification package on deployed hosts. Ed25519 verification is performed by the already-installed gateway executable using Go's standard-library implementation and the embedded update-trust public key.
@@ -1876,9 +1914,13 @@ Because the current executable is the trust anchor, the signed-update updater re
 
 Equal semantic versions are permitted when their bytes differ, allowing an authenticated release to repair a locally modified or corrupted binary. Lower semantic versions are rejected automatically.
 
+Recovery is armed before stopping the gateway, including during log maintenance. The updater starts and checks the gateway only if it was running before maintenance (loaded on macOS). A failed update still returns an error after successful recovery. If the replacement attempted startup, rollback restores the previous SQLite files, including any journal, before starting the previous executable. A failed recovery reports where to find the retained backups. Check service state and logs before retrying.
+
+These handlers run in the updater process. Power loss or forcible process termination can still require manual recovery. Existing installations need the regenerated updater scripts. A binary-only update leaves the installed scripts unchanged.
+
 ## Linux
 
-The generated systemd timer runs after boot and then hourly.
+The generated systemd timer runs after boot and then hourly. The Linux updater uses `flock` from util-linux to serialize timer and manual runs.
 
 The Linux updater:
 
@@ -1890,9 +1932,9 @@ The Linux updater:
 6. downloads the candidate binary only when the authenticated SHA differs
 7. verifies the candidate SHA against the authenticated checksum
 8. reads current and candidate `-version` metadata and rejects stable-SemVer downgrades
-9. stops the gateway and backs up both the installed executable and the authoritative `gateway.sqlite3` when present
+9. stages and verifies the replacement, then stops the active gateway and verifies the executable and SQLite backups
 10. installs and re-hashes the final executable
-11. restarts the service, waits for the Admin API, and requires a non-empty SQLite database
+11. restarts a previously active service, waits for the Admin API, and requires a non-empty SQLite database
 12. restores the previous executable and database when installation or post-update health/database validation fails
 
 Inspect or disable the timer:
@@ -1923,9 +1965,9 @@ Each run:
 6. skips the executable download when the SHA already matches
 7. verifies the candidate SHA, Windows PE format, and AMD64 machine type
 8. reads current and candidate version metadata and rejects authenticated downgrades
-9. preserves the existing executable ACL, creates a timestamped executable backup, and backs up `gateway.sqlite3` plus its ACL when the database exists
-10. stages the replacement and verifies the staged/final executable hashes
-11. restarts the gateway task and waits for the Admin API and database health checks
+9. stages and verifies the candidate and preserves the existing executable ACL
+10. stops a running gateway task, verifies the executable and SQLite backups, and installs and verifies the replacement
+11. restarts a previously running task and waits for the Admin API and database health checks
 12. restores the previous executable/ACL and SQLite database/ACL when post-update validation fails
 13. rotates `gateway.log` and `gateway-error.log` when either reaches 10 MiB
 
@@ -1951,13 +1993,13 @@ Each run:
 6. hashes the installed binary and skips the candidate download when it already matches and no log maintenance is required
 7. verifies the candidate SHA and Mach-O architecture
 8. reads current and candidate version metadata and rejects authenticated downgrades
-9. creates a timestamped executable backup and stages the replacement
-10. verifies the staged and final installed binary hashes
-11. restarts the gateway only when needed and waits for the Admin API health check
-12. restores the previous binary when installation or health validation fails
+9. stages and verifies the replacement before unloading a loaded gateway
+10. verifies backups of the previous binary and SQLite files, installs the replacement and checks its hash
+11. reloads a previously loaded gateway and checks the Admin API and database
+12. restores the previous binary and any affected database files on failure
 13. rotates `gateway.log` and `gateway-error.log` when either reaches 10 MiB
 
-The macOS updater does not intentionally replace `gateway.sqlite3`, `config.yaml`, or TLS identity files. The macOS installer separately includes `gateway.sqlite3` in its installation rollback snapshot.
+The macOS updater leaves `config.yaml` and TLS identity files unchanged. The macOS installer separately includes `gateway.sqlite3` in its installation rollback snapshot.
 
 macOS retains up to 30 numbered gzip archives per gateway log.
 
@@ -2303,7 +2345,7 @@ During operation:
 - FBS status and set requests take priority over Admin status probes for the same Shelly
 - an Admin probe never queues behind another device request and can be canceled by arriving FBS traffic
 - Admin deferral preserves the current row while the FBS operation supplies the authoritative update
-- per-device revisions prevent stale scan results from replacing newer FBS results
+- the status store rejects delayed results from earlier device operations
 - requests to one Shelly are serialized and may reuse an idle connection, TLS session, and Digest session
 - transient status failures may receive one retry
 - persistent Shelly HTTP `423` or `429` conditions may schedule a cooldown-protected reboot request
@@ -2323,12 +2365,34 @@ The installed platform supervisor rebuilds runtime listeners, the shared status 
 
 # Logging
 
-Gateway FBS request logs use:
+## FBS request events
+
+Match `FBS_IN` and `FBS_OUT` by `id` and listener `port` within one gateway process. The ID resets on restart. For example, a failed command with a configured off fallback produces this pair.
 
 ```text
-FBS_IN
-FBS_OUT
+FBS_IN id=42 tool="EQU-TEST-01" port=8081 op=on method=GET remote=192.0.2.1:55100
+FBS_OUT id=42 port=8081 op=on status=200 duration=8ms outcome=fallback reported=off failure=device_http device_status=503 write_failed=false
 ```
+
+`status` is the FBS HTTP status. A 200 response can contain a fallback. Use `outcome` to distinguish `observed`, `acknowledged`, `fallback` and `rejected`. The `reported` field describes the selected FBS response. Only an observation independently establishes the device output at the time of the read. Duration covers handler execution through the response write, excluding any subsequent network flush.
+
+The gateway logs the socket peer, an escaped tool name limited to 80 input bytes, a recognized operation or `unknown`, and a standard HTTP method or `OTHER`. The logger never reads request bodies. It omits paths, query strings, headers, raw response content and arbitrary error or panic messages. Restrict access to both platform logs and exported archives because they still identify tools and peers. Earlier records remain subject to the existing retention policy.
+
+## Process health
+
+One background sampler emits `PROCESS_HEALTH` every minute, beginning after the first interval. It stops before the portable archive drains. Sampling continues if the archive is disabled. It uses Go runtime counters and OS process statistics without forcing garbage collection or contacting devices.
+
+| Field | Interpretation |
+| --- | --- |
+| `interval_ms`, `cpu_percent` | Actual sampling interval and process CPU time as a percentage of that interval. One fully used logical CPU is 100%. Multiple cores can exceed 100%. |
+| `rss_bytes` | Current resident memory from Linux procfs, the Windows working set or a time-limited macOS `/bin/ps` query. Unavailable OS measurements appear as `unavailable`. |
+| `heap_bytes`, `alloc_bytes_delta` | Bytes occupied by Go heap objects and cumulative allocation traffic during the interval. |
+| `goroutines` | Current Go goroutine count. |
+| `gc_cycles_delta`, `gc_cycles_total` | Collections completed during the interval and since process start. |
+| `gc_cpu_seconds_est_total` | Go runtime estimate of cumulative GC CPU seconds. Use this to compare trends across samples. |
+| `archive_dropped_total` | Cumulative records dropped by the portable archive queue, or `disabled`. |
+
+## Shelly diagnostics
 
 Shelly-client operational logs may include:
 
@@ -2351,7 +2415,7 @@ phase=response_headers
 phase=response_body
 ```
 
-They also report whether the HTTP connection was reused and whether the TLS session resumed. FBS status and set failures are logged before the configured safe state is returned. Invalid FBS request shapes are logged as rejected method, query, or path events and return the corresponding HTTP error without changing relay or shared-status state.
+When available, transport failures include elapsed time, connection reuse and TLS session resumption. Device HTTP failures identify the numeric status. The categories `incomplete_response`, `response_too_large` and `invalid_response` distinguish interrupted reads, size limits and malformed RPC replies. Rejected FBS requests use the categories `rejected_method`, `rejected_query` and `rejected_path` and return the corresponding HTTP error without changing relay or shared-status state.
 
 Platform logs:
 
