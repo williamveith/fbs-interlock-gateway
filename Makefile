@@ -234,7 +234,11 @@ endif
 # TESTING PARAMS
 # ================
 FUZZ_TIME ?= 100s
-FUZZ_PARALLEL ?= 4
+ifeq ($(OS),Windows_NT)
+    FUZZ_PARALLEL ?= $(NUMBER_OF_PROCESSORS)
+else
+    FUZZ_PARALLEL ?= $(shell sysctl -n hw.logicalcpu 2>/dev/null || nproc)
+endif
 
 .PHONY: \
 	run \

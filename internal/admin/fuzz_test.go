@@ -468,28 +468,30 @@ func FuzzAdminRequestProtection(f *testing.F) {
 // serialized browser Origin values are scheme://authority ONLY (no URL path,
 // userinfo, fragment or query). Do not copy originMatchesRequest's url.Parse.
 func adminFuzzRequestAllowed(method, host, origin, secFetchSite string) bool {
-	normalizedHost := strings.ToLower(strings.TrimSpace(host))
-	if normalizedHost != "127.0.0.1:18090" && normalizedHost != "localhost:18090" {
+	normalizedHost := strings.ToLower(strings.Trim(host, " \t"))
+
+	if normalizedHost != "127.0.0.1:18090" &&
+		normalizedHost != "localhost:18090" {
 		return false
 	}
+
 	switch method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
 		return true
 	}
+
 	if strings.EqualFold(secFetchSite, "cross-site") {
 		return false
 	}
-	trimmedOrigin := strings.TrimSpace(origin)
-	if trimmedOrigin == "" {
+
+	normalizedOrigin := strings.ToLower(strings.TrimSpace(origin))
+
+	if normalizedOrigin == "" {
 		return true
-	} // required for non-browser API clients
-	for _, prefix := range []string{"http://", "https://"} {
-		if len(trimmedOrigin) >= len(prefix) &&
-			strings.EqualFold(trimmedOrigin[:len(prefix)], prefix) {
-			return strings.EqualFold(trimmedOrigin[len(prefix):], normalizedHost)
-		}
 	}
-	return false
+
+	return normalizedOrigin == "http://"+normalizedHost ||
+		normalizedOrigin == "https://"+normalizedHost
 }
 
 // Verify that preserving secrets for an existing tool prioritizes the stable

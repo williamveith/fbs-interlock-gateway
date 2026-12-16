@@ -915,9 +915,7 @@ func setAPINoStoreHeaders(w http.ResponseWriter) {
 func hostValidationMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(
 		func(w http.ResponseWriter, r *http.Request) {
-			host := strings.ToLower(
-				strings.TrimSpace(r.Host),
-			)
+			host := normalizeAdminHost(r.Host)
 
 			switch host {
 			case "127.0.0.1:18090",
@@ -1010,10 +1008,8 @@ func originMatchesRequest(
 		return false
 	}
 
-	return strings.EqualFold(
-		parsedOrigin.Host,
-		r.Host,
-	)
+	return strings.ToLower(parsedOrigin.Host) ==
+		normalizeAdminHost(r.Host)
 }
 
 func (s *Server) securityHeadersMiddleware(
@@ -1066,4 +1062,8 @@ func isLoopbackAdminAddress(addr string) bool {
 
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+func normalizeAdminHost(host string) string {
+	return strings.ToLower(strings.Trim(host, " \t"))
 }
