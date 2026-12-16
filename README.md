@@ -167,7 +167,7 @@ Use this README for gateway application behavior and architecture, including the
 - explicit on-demand fleet refresh with up to 32 concurrent workers
 - incremental fleet-refresh publishing that preserves completed partial results
 - revision-protected status merging so older Admin scans cannot overwrite newer FBS results
-- visible disconnected, safe-output, protocol, and error states
+- distinct observed, acknowledged, fallback, and older cached outputs
 - editable per-tool protocol and gateway mutual-TLS file paths
 - password masking and preservation in the Admin API
 - an authoritative local SQLite configuration store in `gateway.sqlite3`
@@ -889,6 +889,19 @@ FBS request
 
 An ordinary browser status poll does not contact a Shelly. This preserves a near-live operational view without restoring the previous fleet-wide status scan every three seconds.
 
+Live Status shows the time of the last result in the browser’s local time. Only a recent device observation receives plain **On** or **Off** styling.
+
+| Evidence | Output shown in Admin |
+|---|---|
+| Successful status read | On or Off |
+| Accepted command | On (acknowledged) or Off (acknowledged) |
+| Failed device operation | Unknown (fallback reported) |
+| Waiting for the first result | Not observed |
+| Disabled tool | Disabled |
+| Successful result at least one minute old | On or Off with “last known” for an observation or “last acknowledged” for a command |
+
+The Connected column shows a dash when connectivity is unknown, disabled or stale. A failure stays unknown until a new success. The one-minute threshold affects presentation only. It does not trigger probes, expire the cache or change FBS responses.
+
 The first page load and the **Refresh Status** button use an explicit fleet refresh. During that refresh, the browser checks the in-memory snapshot once per second until the server reports completion. Those checks do not start additional device requests.
 
 Fleet workers write each successful or failed device result directly into the shared status store as soon as it completes. Healthy rows therefore become visible while slower devices are still pending, and completed rows remain available if the two-minute refresh context expires.
@@ -1021,7 +1034,10 @@ Returns the current shared in-memory snapshot and does not contact Shelly device
     "switch_id": 0,
     "enabled": true,
     "connected": true,
-    "output": false
+    "output": false,
+    "output_source": "observed",
+    "updated_at": "2026-09-04T14:20:00Z",
+    "output_stale": false
   }
 ]
 ```
@@ -1034,7 +1050,9 @@ X-Status-Refresh-In-Progress: false
 
 Enabled tools begin with the configured safe output and `status not yet refreshed` until an FBS operation or explicit fleet refresh records a result. Disabled tools remain visible without a placeholder error.
 
-When an interlock operation fails, `connected` is `false`, the configured safe output is reported, and the error is included.
+The existing Boolean `output` is retained for compatibility. Interpret it with `output_source` (`observed`, `acknowledged`, `fallback`, `not_observed` or `disabled`). After a failure, `connected` is false and `output` carries the configured software fallback. The physical output is unknown.
+
+The gateway records `updated_at` in UTC when it accepts a result, including a failure. Placeholders have no timestamp. The gateway calculates `output_stale` on each status response for successful results at least one minute old. Reading the cache does not change the timestamp.
 
 ## `GET /api/status?refresh=1`
 

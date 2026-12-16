@@ -533,6 +533,11 @@ func TestCollectStatuses(t *testing.T) {
 		t.Fatalf("expected 3 results, got %d", len(results))
 	}
 
+	if results[0].OutputSource != statusstore.Disabled ||
+		results[1].OutputSource != statusstore.Observed ||
+		results[2].OutputSource != statusstore.Fallback {
+		t.Fatalf("incorrect manual refresh evidence: %+v", results)
+	}
 	disabled := results[0]
 
 	if disabled.InterlockName != "DISABLED" {

@@ -59,6 +59,9 @@ type CertificateClient interface {
 	GetServerCertificate(host string) (shelly.ServerCertificateInfo, bool)
 }
 
+// Only affects the Admin display. Age never triggers device traffic.
+const staleOutputAfter = time.Minute
+
 const certificateRenewalWarning = 90 * 24 * time.Hour
 
 type CertificateStatus struct {
@@ -74,7 +77,13 @@ type CertificateStatus struct {
 
 type toolStatusWithCertificate struct {
 	status.ToolStatus
+	OutputStale bool              `json:"output_stale"`
 	Certificate CertificateStatus `json:"certificate"`
+}
+
+func outputStale(row status.ToolStatus, now time.Time) bool {
+	return row.Enabled && row.Connected && !row.UpdatedAt.IsZero() &&
+		now.Sub(row.UpdatedAt) >= staleOutputAfter
 }
 
 func certificateState(tool status.ToolStatus, client CertificateClient, now time.Time) CertificateStatus {
@@ -573,6 +582,7 @@ func (s *Server) handleStatus(
 	for i, row := range results {
 		response[i] = toolStatusWithCertificate{
 			ToolStatus:  row,
+			OutputStale: outputStale(row, now),
 			Certificate: certificateState(row, certificateClient, now),
 		}
 	}
@@ -639,7 +649,7 @@ func (s *Server) collectStatuses(
 		}
 
 		s.statusStore.Record(
-			adminToolStatus(tool),
+			status.Placeholder(tool, safeOutput),
 			revision,
 		)
 	}
@@ -710,17 +720,6 @@ sendJobs:
 	workers.Wait()
 
 	return ctx.Err()
-}
-
-func adminToolStatus(tool config.Tool) ToolStatus {
-	return ToolStatus{
-		InterlockName: tool.InterlockName,
-		IP:            tool.IP,
-		Protocol:      config.ToolProtocol(tool),
-		Port:          tool.Port,
-		SwitchID:      tool.SwitchID,
-		Enabled:       tool.Enabled,
-	}
 }
 
 func (s *Server) handleLogExport(

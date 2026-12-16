@@ -23,6 +23,7 @@ type ShellyClient interface {
 type StatusRecorder interface {
 	NextRevision() uint64
 	RecordSuccess(tool config.Tool, output bool, revision uint64)
+	RecordAcknowledgment(tool config.Tool, output bool, revision uint64)
 	RecordFailure(tool config.Tool, safeOutput bool, err error, revision uint64)
 }
 
@@ -153,7 +154,9 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request, tool confi
 		return
 	}
 
-	s.recordSuccess(tool, status.Output)
+	if recorder := s.statusRecorder; recorder != nil {
+		recorder.RecordSuccess(tool, status.Output, recorder.NextRevision())
+	}
 	writeFBS(w, status.Output)
 }
 
@@ -166,17 +169,10 @@ func (s *Server) handleSet(w http.ResponseWriter, r *http.Request, tool config.T
 		return
 	}
 
-	s.recordSuccess(tool, on)
-	writeFBS(w, on)
-}
-
-func (s *Server) recordSuccess(tool config.Tool, output bool) {
-	if s.statusRecorder == nil {
-		return
+	if recorder := s.statusRecorder; recorder != nil {
+		recorder.RecordAcknowledgment(tool, on, recorder.NextRevision())
 	}
-
-	revision := s.statusRecorder.NextRevision()
-	s.statusRecorder.RecordSuccess(tool, output, revision)
+	writeFBS(w, on)
 }
 
 func (s *Server) recordFailure(tool config.Tool, err error) {

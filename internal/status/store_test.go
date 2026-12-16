@@ -219,3 +219,35 @@ func TestConcurrentUpdatesAndSnapshots(t *testing.T) {
 		t.Fatal("final updated row Connected = false, want true")
 	}
 }
+
+func TestOutputEvidenceFollowsAcceptedRevisions(t *testing.T) {
+	cfg := testConfig()
+	tool := cfg.Tools[0]
+	store := New(cfg, true)
+	initial := store.Snapshot()
+	if initial[0].OutputSource != NotObserved || !initial[0].UpdatedAt.IsZero() ||
+		initial[1].OutputSource != Disabled || !initial[1].UpdatedAt.IsZero() {
+		t.Fatalf("unexpected startup evidence: %+v", initial)
+	}
+	old := store.NextRevision()
+	store.RecordAcknowledgment(tool, true, store.NextRevision())
+	ack := store.Snapshot()[0]
+	if ack.OutputSource != Acknowledged || ack.UpdatedAt.IsZero() || !ack.Output {
+		t.Fatalf("expected command acknowledgment: %+v", ack)
+	}
+	store.RecordSuccess(tool, false, old)
+	store.RecordFailure(tool, false, errors.New("late failure"), old)
+	if got := store.Snapshot()[0]; got != ack {
+		t.Fatalf("older result changed accepted evidence or timestamp: %+v", got)
+	}
+	store.RecordFailure(tool, true, nil, store.NextRevision())
+	failed := store.Snapshot()[0]
+	if failed.OutputSource != Fallback || failed.Connected || !failed.Output || failed.UpdatedAt.IsZero() {
+		t.Fatalf("missing fallback evidence with nil error: %+v", failed)
+	}
+	store.RecordSuccess(tool, false, store.NextRevision())
+	observed := store.Snapshot()[0]
+	if observed.OutputSource != Observed || !observed.Connected || observed.Output || observed.UpdatedAt.IsZero() {
+		t.Fatalf("expected independent observation: %+v", observed)
+	}
+}

@@ -54,9 +54,10 @@ type fuzzStatusRecorder struct {
 }
 
 type fuzzStatusSuccess struct {
-	tool     config.Tool
-	output   bool
-	revision uint64
+	acknowledged bool
+	tool         config.Tool
+	output       bool
+	revision     uint64
 }
 
 type fuzzStatusFailure struct {
@@ -81,6 +82,11 @@ func (f *fuzzStatusRecorder) RecordSuccess(
 		output:   output,
 		revision: revision,
 	})
+}
+
+func (f *fuzzStatusRecorder) RecordAcknowledgment(tool config.Tool, output bool, revision uint64) {
+	f.RecordSuccess(tool, output, revision)
+	f.successCalls[len(f.successCalls)-1].acknowledged = true
 }
 
 func (f *fuzzStatusRecorder) RecordFailure(
@@ -297,6 +303,9 @@ func FuzzFBSRequestHandling(f *testing.F) {
 		success := recorder.successCalls[0]
 		if success.tool.InterlockName != tool.InterlockName || success.tool.Port != tool.Port {
 			t.Fatalf("success recorded wrong tool: %#v", success.tool)
+		}
+		if success.acknowledged != (path != "/status") {
+			t.Fatalf("wrong output evidence for %s", path)
 		}
 		if success.output != operationOutput {
 			t.Fatalf("recorded output = %t, want %t", success.output, operationOutput)

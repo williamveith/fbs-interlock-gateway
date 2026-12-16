@@ -89,7 +89,7 @@ func TestStatusReturnsShellyOutputAndUpdatesSharedStatus(t *testing.T) {
 	}
 
 	row := sharedStatus.Snapshot()[0]
-	if !row.Connected || !row.Output || row.Error != "" {
+	if row.OutputSource != statusstore.Observed || !row.Connected || !row.Output || row.Error != "" {
 		t.Fatalf("shared status = %#v", row)
 	}
 }
@@ -150,7 +150,7 @@ func TestOnAndOffCommandsUpdateSharedStatus(t *testing.T) {
 			}
 
 			row := sharedStatus.Snapshot()[0]
-			if !row.Connected || row.Output != tt.want || row.Error != "" {
+			if row.OutputSource != statusstore.Acknowledged || !row.Connected || row.Output != tt.want || row.Error != "" {
 				t.Fatalf("shared status = %#v", row)
 			}
 		})
