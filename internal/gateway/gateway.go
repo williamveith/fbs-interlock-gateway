@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"sync"
@@ -165,21 +166,26 @@ func (g *Gateway) Run(ctx context.Context) error {
 
 	log.Printf("fbs-interlock-gateway started with %d enabled tool(s)", enabledCount)
 
+	var runErr error
 	select {
 	case <-ctx.Done():
 		log.Println("shutdown requested")
 	case <-restartRequested:
 		log.Println("restart requested from admin UI")
-	case err := <-errCh:
-		cancel()
-		wg.Wait()
-		return err
+	case runErr = <-errCh:
 	}
 
 	cancel()
 	wg.Wait()
-	log.Println("shutdown complete")
-	return nil
+	close(errCh)
+	// A stop or restart may win the select before a shutdown error arrives.
+	for err := range errCh {
+		runErr = errors.Join(runErr, err)
+	}
+	if runErr == nil {
+		log.Println("shutdown complete")
+	}
+	return runErr
 }
 
 // ActiveConfigSnapshot isolates refresh workers from subsequent editor saves.

@@ -728,24 +728,15 @@ func waitForStatusRefresh(
 ) {
 	t.Helper()
 
-	deadline := time.Now().Add(time.Second)
-
-	for {
-		server.statusMu.Lock()
-		inFlight := server.statusRefreshInFlight
-		server.statusMu.Unlock()
-
-		if !inFlight {
-			return
+	server.statusMu.Lock()
+	done := server.refreshDone
+	server.statusMu.Unlock()
+	if done != nil {
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+			t.Fatal("status refresh did not complete within one second")
 		}
-
-		if time.Now().After(deadline) {
-			t.Fatal(
-				"status refresh did not complete within one second",
-			)
-		}
-
-		time.Sleep(time.Millisecond)
 	}
 }
 

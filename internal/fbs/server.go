@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/williamveith/fbs-interlock-gateway/internal/config"
+	"github.com/williamveith/fbs-interlock-gateway/internal/httpserver"
 	"github.com/williamveith/fbs-interlock-gateway/internal/shelly"
 )
 
@@ -81,19 +82,9 @@ func (s *Server) RunToolServer(ctx context.Context, tool config.Tool) error {
 		IdleTimeout:  30 * time.Second,
 	}
 
-	go func() {
-		<-ctx.Done()
-
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-
-		_ = server.Shutdown(shutdownCtx)
-	}()
-
 	log.Printf("tool=%s listening on %s -> shelly=%s switch=%d", tool.InterlockName, addr, tool.IP, tool.SwitchID)
 
-	err := server.ListenAndServe()
-	if err != nil && err != http.ErrServerClosed {
+	if err := httpserver.Run(ctx, server); err != nil {
 		return fmt.Errorf("server error for tool=%s port=%d: %w", tool.InterlockName, tool.Port, err)
 	}
 

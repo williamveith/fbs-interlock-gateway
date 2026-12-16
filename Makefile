@@ -234,11 +234,7 @@ endif
 # TESTING PARAMS
 # ================
 FUZZ_TIME ?= 100s
-ifeq ($(OS),Windows_NT)
-    FUZZ_PARALLEL ?= $(NUMBER_OF_PROCESSORS)
-else
-    FUZZ_PARALLEL ?= $(shell sysctl -n hw.logicalcpu 2>/dev/null || nproc)
-endif
+FUZZ_PARALLEL ?= 4
 
 .PHONY: \
 	run \
@@ -887,7 +883,7 @@ staticcheck:
 	go tool staticcheck ./...
 
 test-race:
-	go test -race -count=1 ./...
+	go test -race -count=10 ./...
 
 test-update:
 	bash tests/update-recovery.sh

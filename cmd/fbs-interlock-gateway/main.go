@@ -102,7 +102,13 @@ func runGateway(args []string) (runErr error) {
 	if err != nil {
 		return fmt.Errorf("open configuration database %q: %w", resolvedDBPath, err)
 	}
-	defer store.Close()
+	// Gateway.Run joins the HTTP servers before these defers run. Close
+	// SQLite while the archive is still accepting shutdown diagnostics.
+	defer func() {
+		if err := store.Close(); err != nil {
+			runErr = errors.Join(runErr, fmt.Errorf("close configuration database: %w", err))
+		}
+	}()
 
 	cfg, migrated, err := loadOrMigrate(store, *configPath)
 	if err != nil {

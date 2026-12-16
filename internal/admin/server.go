@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/williamveith/fbs-interlock-gateway/internal/config"
+	"github.com/williamveith/fbs-interlock-gateway/internal/httpserver"
 	"github.com/williamveith/fbs-interlock-gateway/internal/shelly"
 	"github.com/williamveith/fbs-interlock-gateway/internal/status"
 )
@@ -36,7 +37,6 @@ const (
 	readTimeout       = 10 * time.Second
 	writeTimeout      = 10 * time.Second
 	idleTimeout       = 30 * time.Second
-	shutdownTimeout   = 3 * time.Second
 	restartDelay      = 500 * time.Millisecond
 	logExportTimeout  = 5 * time.Minute
 )
@@ -137,8 +137,10 @@ type Server struct {
 	restartRequested chan<- struct{}
 	logExporter      LogExporter
 
-	statusMu              sync.Mutex
-	statusRefreshInFlight bool
+	statusMu      sync.Mutex
+	refreshDone   chan struct{}
+	cancelRefresh context.CancelFunc
+	stopping      bool
 }
 
 type ToolStatus = status.ToolStatus
@@ -254,41 +256,10 @@ func (s *Server) Run(ctx context.Context) error {
 		MaxHeaderBytes:    maxHeaderBytes,
 	}
 
-	serverFinished := make(chan struct{})
-
-	go func() {
-		select {
-		case <-ctx.Done():
-			shutdownCtx, cancel := context.WithTimeout(
-				context.Background(),
-				shutdownTimeout,
-			)
-			defer cancel()
-
-			if err := server.Shutdown(shutdownCtx); err != nil {
-				log.Printf(
-					"admin server graceful shutdown failed: %v",
-					err,
-				)
-
-				if closeErr := server.Close(); closeErr != nil {
-					log.Printf(
-						"admin server forced close failed: %v",
-						closeErr,
-					)
-				}
-			}
-
-		case <-serverFinished:
-		}
-	}()
-
 	log.Printf("admin UI listening on %s", s.addr)
-
-	err = server.ListenAndServe()
-	close(serverFinished)
-
-	if err != nil && !errors.Is(err, http.ErrServerClosed) {
+	err = httpserver.Run(ctx, server)
+	err = errors.Join(err, s.stopRefresh())
+	if err != nil {
 		return fmt.Errorf("admin server error: %w", err)
 	}
 
@@ -594,43 +565,49 @@ func (s *Server) statusSnapshot(
 ) ([]ToolStatus, bool) {
 	s.statusMu.Lock()
 
-	startRefresh := refreshRequested &&
-		!s.statusRefreshInFlight
-
-	var refreshRevision uint64
-	if startRefresh {
-		s.statusRefreshInFlight = true
-		refreshRevision = s.statusStore.NextRevision()
+	if refreshRequested && s.refreshDone == nil && !s.stopping {
+		// A fleet refresh outlives the request that started it. Its lifetime
+		// belongs to this server, not to the browser connection.
+		ctx, cancel := context.WithTimeout(context.Background(), statusRefreshTimeout)
+		s.refreshDone = make(chan struct{})
+		s.cancelRefresh = cancel
+		go s.refreshStatuses(ctx, s.statusStore.NextRevision())
 	}
-
-	refreshInProgress := s.statusRefreshInFlight
+	refreshInProgress := s.refreshDone != nil
 	s.statusMu.Unlock()
-
-	if startRefresh {
-		go s.refreshStatuses(refreshRevision)
-	}
 
 	return s.statusStore.Snapshot(), refreshInProgress
 }
 
-func (s *Server) refreshStatuses(revision uint64) {
-	ctx, cancel := context.WithTimeout(
-		context.Background(),
-		statusRefreshTimeout,
-	)
-	defer cancel()
-
+func (s *Server) refreshStatuses(ctx context.Context, revision uint64) {
 	defer func() {
 		s.statusMu.Lock()
-		s.statusRefreshInFlight = false
+		s.cancelRefresh()
+		s.cancelRefresh = nil
+		close(s.refreshDone)
+		s.refreshDone = nil
 		s.statusMu.Unlock()
 	}()
 
-	if err := s.collectStatuses(ctx, revision); err != nil {
-		log.Printf(
-			"admin status refresh failed: %v",
-			err,
-		)
+	if err := s.collectStatuses(ctx, revision); err != nil && !errors.Is(err, context.Canceled) {
+		log.Printf("admin status refresh failed: %v", err)
+	}
+}
+
+func (s *Server) stopRefresh() error {
+	s.statusMu.Lock()
+	s.stopping = true
+	cancel, done := s.cancelRefresh, s.refreshDone
+	s.statusMu.Unlock()
+	if done == nil {
+		return nil
+	}
+	cancel()
+	select {
+	case <-done:
+		return nil
+	case <-time.After(time.Second):
+		return errors.New("admin status refresh did not exit after cancellation")
 	}
 }
 
@@ -680,6 +657,10 @@ func (s *Server) collectStatuses(
 				switchStatus, err :=
 					s.statusClient.GetStatusAdmin(ctx, tool)
 
+				// Server shutdown is not evidence of a device failure.
+				if errors.Is(ctx.Err(), context.Canceled) {
+					return
+				}
 				if errors.Is(err, shelly.ErrAdminStatusDeferred) {
 					continue
 				}

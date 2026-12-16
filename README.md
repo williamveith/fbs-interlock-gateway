@@ -551,6 +551,9 @@ internal/gateway/
   application lifecycle, listener startup, restart, configuration ownership,
   and shared dependencies
 
+internal/httpserver/
+  shared HTTP listener shutdown and bounded connection draining
+
 internal/process/
   listener-port process utilities
 
@@ -1071,6 +1074,10 @@ Refresh results are merged by tool and revision. A result from an older scan can
 ## `POST /api/restart`
 
 Requests a clean process restart. The platform service supervisor starts the process again in an installed deployment.
+
+On restart, interrupt, termination or a listener failure, the gateway stops accepting requests. Admin and FBS listeners drain concurrently. Each gives active requests up to three seconds to finish with their existing deadlines. If graceful shutdown fails, the server logs the error, cancels request contexts, closes remaining connections and waits up to one additional second for handlers to exit. A forced shutdown returns an error. An interrupted device command may have an unknown outcome.
+
+Admin also cancels any outstanding fleet refresh and waits up to one second for its workers. The gateway waits for all listener shutdown paths before closing SQLite and draining the log archive. An unresponsive handler that exceeds the final wait is reported and can still be interrupted by process exit.
 
 # Configuration storage
 
