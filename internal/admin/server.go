@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -43,7 +44,8 @@ const (
 type ConfigStore interface {
 	ConfigSnapshot() config.Config
 	UpdateConfig(newCfg config.Config) error
-	SafeOutput() bool
+	ActiveConfigSnapshot() config.Config
+	RestartRequired() bool
 }
 
 type StatusClient interface {
@@ -543,6 +545,7 @@ func (s *Server) handleStatus(
 		return
 	}
 
+	w.Header().Set("X-Restart-Required", strconv.FormatBool(s.store.RestartRequired()))
 	refreshRequested := r.URL.Query().Get("refresh") == "1"
 
 	results, refreshInProgress := s.statusSnapshot(
@@ -625,8 +628,8 @@ func (s *Server) collectStatuses(
 	ctx context.Context,
 	revision uint64,
 ) error {
-	cfg := s.store.ConfigSnapshot()
-	safeOutput := s.store.SafeOutput()
+	cfg := s.store.ActiveConfigSnapshot()
+	safeOutput := config.SafeOutput(cfg)
 	enabledCount := 0
 
 	for _, tool := range cfg.Tools {

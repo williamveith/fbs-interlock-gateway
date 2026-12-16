@@ -30,15 +30,17 @@ func (p fileConfigPersistence) Replace(cfg config.Config) error {
 type Gateway struct {
 	mu sync.RWMutex
 
-	cfg config.Config
+	// active is immutable for this gateway's lifetime. A successful save
+	// supplies the editor and the next process, never the running listeners.
+	active config.Config
+	saved  *config.Config
+	saveMu sync.Mutex
 
 	persistence ConfigPersistence
 
 	adminAddr string
 
 	logExporter admin.LogExporter
-
-	safeOutput bool
 
 	shelly *shelly.Client
 
@@ -70,10 +72,9 @@ func NewWithStore(
 	)
 
 	return &Gateway{
-		cfg:         cfg,
+		active:      cfg,
 		persistence: persistence,
 		adminAddr:   adminAddr,
-		safeOutput:  config.SafeOutput(cfg),
 		shelly:      shellyClient,
 		statusStore: status.New(cfg, config.SafeOutput(cfg)),
 		initErr:     err,
@@ -90,7 +91,7 @@ func (g *Gateway) SetLogExporter(exporter admin.LogExporter) {
 func (g *Gateway) Run(ctx context.Context) error {
 	g.mu.RLock()
 
-	cfg := g.cfg
+	cfg := g.active
 
 	adminAddr := g.adminAddr
 
@@ -181,18 +182,31 @@ func (g *Gateway) Run(ctx context.Context) error {
 	return nil
 }
 
+// ActiveConfigSnapshot isolates refresh workers from subsequent editor saves.
+func (g *Gateway) ActiveConfigSnapshot() config.Config {
+	return config.Clone(g.active)
+}
+
+// ConfigSnapshot returns the latest persisted configuration for the editor.
 func (g *Gateway) ConfigSnapshot() config.Config {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
 
-	return config.Clone(g.cfg)
+	if g.saved != nil {
+		return config.Clone(*g.saved)
+	}
+	return g.ActiveConfigSnapshot()
 }
 
-func (g *Gateway) SafeOutput() bool {
+func (g *Gateway) RestartRequired() bool {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
 
-	return g.safeOutput
+	return g.saved != nil
+}
+
+func (g *Gateway) SafeOutput() bool {
+	return config.SafeOutput(g.active)
 }
 
 func (g *Gateway) UpdateConfig(newCfg config.Config) error {
@@ -205,13 +219,15 @@ func (g *Gateway) UpdateConfig(newCfg config.Config) error {
 	if g.persistence == nil {
 		return fmt.Errorf("failed to write config: no configuration persistence store configured")
 	}
+	// Publish saves in commit order without holding the snapshot lock across I/O.
+	g.saveMu.Lock()
+	defer g.saveMu.Unlock()
 	if err := g.persistence.Replace(newCfg); err != nil {
 		return fmt.Errorf("failed to write config: %w", err)
 	}
 
 	g.mu.Lock()
-	g.cfg = newCfg
-	g.safeOutput = config.SafeOutput(newCfg)
+	g.saved = &newCfg
 	g.mu.Unlock()
 
 	return nil

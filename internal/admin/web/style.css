@@ -66,6 +66,14 @@ h2 {
     letter-spacing: -0.025em;
 }
 
+#restartNotice {
+    padding: 0.85rem 1rem;
+    background: #fff5d6;
+    color: #613d00;
+    border-left: 4px solid var(--warning);
+    border-radius: 0.4rem;
+}
+
 .table-section {
     margin-bottom: 1.5rem;
 }

@@ -61,6 +61,7 @@ let config = null;
 let statusRequestInProgress = false;
 let configRequestInProgress = false;
 let saveRequestInProgress = false;
+let completedSaves = 0;
 let statusRefreshWorkflowInProgress = false;
 let statusCacheIntervalID = null;
 
@@ -400,6 +401,7 @@ async function loadStatus({ requestRefresh = false } = {}) {
     }
 
     statusRequestInProgress = true;
+    const savesAtRequest = completedSaves;
 
     try {
         const endpoint = requestRefresh
@@ -430,6 +432,11 @@ async function loadStatus({ requestRefresh = false } = {}) {
             );
         }
 
+        // A poll started before the last save can carry an obsolete header.
+        if (savesAtRequest === completedSaves) {
+            document.getElementById('restartNotice').hidden =
+                response.headers.get('X-Restart-Required') !== 'true';
+        }
         renderStatus(rows);
         renderCertificates(rows);
         return refreshInProgress;
@@ -1392,6 +1399,7 @@ async function saveConfig() {
 
     setButtonState(addButton, true);
     setButtonState(saveButton, true, 'Saving...');
+    let saved = false;
 
     try {
         const response = await fetch('/api/config', {
@@ -1409,6 +1417,9 @@ async function saveConfig() {
             'Saving configuration'
         );
 
+        saved = true;
+        completedSaves++;
+        document.getElementById('restartNotice').hidden = !result.restart_required;
         if (!result.restart_required) {
             notify('Configuration saved.', 'success');
             return;
@@ -1434,15 +1445,17 @@ async function saveConfig() {
         );
 
         notify(
-            'Gateway is restarting. Wait a few seconds, then refresh the page.',
-            'success',
-            0
+            'Restart requested. Refresh the page after the gateway restarts.',
+            'success'
         );
     } catch (error) {
         const message = getErrorMessage(error);
 
-        console.error('Failed to save configuration:', error);
-        notify(`Failed to save configuration: ${message}`, 'error', 0);
+        const failure = saved
+            ? 'Configuration saved. Could not confirm the restart request'
+            : 'Failed to save configuration';
+        console.error(failure, error);
+        notify(`${failure}: ${message}`, 'error', saved ? NOTIFICATION_DURATION_MS : 0);
     } finally {
         saveRequestInProgress = false;
 

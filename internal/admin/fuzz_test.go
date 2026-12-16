@@ -19,7 +19,8 @@ import (
 const maxAdminFuzzInputBytes = 64 << 10
 
 func newFuzzAdminServer(store *fuzzValidatingStore) *Server {
-	return New("127.0.0.1:0", store, fakeStatusClient{}, statusstore.New(store.ConfigSnapshot(), store.SafeOutput()), nil)
+	store.active = config.Clone(store.cfg)
+	return New("127.0.0.1:0", store, fakeStatusClient{}, statusstore.New(store.ConfigSnapshot(), config.SafeOutput(store.cfg)), nil)
 }
 
 // fuzzValidatingStore has the same validation/commit boundary as the gateway's
@@ -27,14 +28,16 @@ func newFuzzAdminServer(store *fuzzValidatingStore) *Server {
 // Unlike fakeConfigStore, it cannot "persist" an invalid configuration.
 type fuzzValidatingStore struct {
 	cfg             config.Config
+	active          config.Config
 	attempted       config.Config
 	updateCalls     int
 	committed       bool
 	failPersistence bool
 }
 
-func (s *fuzzValidatingStore) ConfigSnapshot() config.Config { return config.Clone(s.cfg) }
-func (s *fuzzValidatingStore) SafeOutput() bool              { return config.SafeOutput(s.cfg) }
+func (s *fuzzValidatingStore) ConfigSnapshot() config.Config       { return config.Clone(s.cfg) }
+func (s *fuzzValidatingStore) ActiveConfigSnapshot() config.Config { return config.Clone(s.active) }
+func (s *fuzzValidatingStore) RestartRequired() bool               { return s.committed }
 func (s *fuzzValidatingStore) UpdateConfig(updated config.Config) error {
 	s.updateCalls++
 	config.ApplyDefaults(&updated)

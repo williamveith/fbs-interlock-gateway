@@ -232,7 +232,7 @@ endif
 # ================
 # TESTING PARAMS
 # ================
-FUZZ_TIME ?= 10s
+FUZZ_TIME ?= 30s
 FUZZ_PARALLEL ?= 4
 
 .PHONY: \

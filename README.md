@@ -980,7 +980,7 @@ POST /api/restart
 
 ## `GET /api/config`
 
-Returns the loaded configuration without returning stored passwords. The response includes normalized per-tool protocols and the gateway `defaults.shelly_tls` paths.
+Returns the latest saved configuration without returning stored passwords. Until restart, this may differ from the configuration used by the running gateway. The response includes normalized per-tool protocols and the gateway `defaults.shelly_tls` paths.
 
 A tool with a stored password reports:
 
@@ -1003,7 +1003,9 @@ The request can update:
 - gateway client-certificate path
 - gateway client-key path
 
-A successful response indicates that a restart is required.
+A successful response indicates that a restart is required. The Admin UI requests it automatically. Direct API clients must request the restart separately. If the restart is delayed or fails, the editor retains the saved values. FBS listeners, Shelly connections, manual refreshes, certificates and fallback reporting continue to use the startup configuration.
+
+Admin shows a restart notice after each successful save, including an unchanged save. The existing status requests carry the `X-Restart-Required` response header so the notice survives a page reload and clears when a newly started gateway reports `false`.
 
 ## `GET /api/status`
 

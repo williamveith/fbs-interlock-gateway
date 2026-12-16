@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/williamveith/fbs-interlock-gateway/internal/config"
+	"github.com/williamveith/fbs-interlock-gateway/internal/configstore"
 )
 
 func testConfig(safeState string) config.Config {
@@ -158,8 +159,8 @@ func TestUpdateConfigWritesFileAndUpdatesState(t *testing.T) {
 		)
 	}
 
-	if !gateway.SafeOutput() {
-		t.Fatal("expected safe output to be true after update")
+	if gateway.SafeOutput() || !gateway.RestartRequired() {
+		t.Fatal("save must keep the active fallback off and require restart")
 	}
 
 	savedCfg, err := config.Load(configPath)
@@ -294,8 +295,8 @@ func TestUpdateConfigReturnsWriteError(t *testing.T) {
 		)
 	}
 
-	if gateway.SafeOutput() {
-		t.Fatal("safe output changed after failed config write")
+	if gateway.SafeOutput() || gateway.RestartRequired() {
+		t.Fatal("failed save changed active fallback or required a restart")
 	}
 }
 
@@ -628,5 +629,52 @@ func TestConfigSnapshotReturnsIndependentCopy(t *testing.T) {
 			"stored password = %q, want secret",
 			got,
 		)
+	}
+}
+
+func TestSavedConfigBecomesActiveOnNextStartup(t *testing.T) {
+	db, err := configstore.Open(filepath.Join(t.TempDir(), "gateway.sqlite3"), configstore.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	initial := testConfig("off")
+	if err := db.Initialize(initial); err != nil {
+		t.Fatal(err)
+	}
+	g := NewWithStore(initial, db, "")
+	initial.Tools[0].Port = 8981
+	if g.RestartRequired() {
+		t.Fatal("unexpected pending save on startup")
+	}
+	next := testConfig("on")
+	next.Tools[0].Port = 8082
+	next.Tools[0].IP = "192.0.2.20"
+	next.Defaults.TimeoutMS = 5000
+	if err := g.UpdateConfig(next); err != nil {
+		t.Fatal(err)
+	}
+	next.Tools[0].Port = 8981
+	snapshot := g.ActiveConfigSnapshot()
+	snapshot.Tools[0].Port = 8981
+	if !reflect.DeepEqual(g.ActiveConfigSnapshot(), testConfig("off")) || g.SafeOutput() {
+		t.Fatal("startup settings changed before restart")
+	}
+	if !g.RestartRequired() || g.ConfigSnapshot().Tools[0].Port != 8082 {
+		t.Fatal("saved configuration unavailable to editor")
+	}
+	if rows := g.statusStore.Snapshot(); len(rows) != 1 || rows[0].Port != 8081 || rows[0].Output {
+		t.Fatalf("active status changed on save: %+v", rows)
+	}
+	persisted, err := db.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	restarted := NewWithStore(persisted, db, "")
+	if restarted.RestartRequired() || !restarted.SafeOutput() || restarted.ActiveConfigSnapshot().Defaults.TimeoutMS != 5000 {
+		t.Fatal("new gateway did not activate persisted defaults")
+	}
+	if rows := restarted.statusStore.Snapshot(); len(rows) != 1 || rows[0].Port != 8082 || rows[0].IP != "192.0.2.20" || !rows[0].Output {
+		t.Fatalf("unexpected status after restart: %+v", rows)
 	}
 }

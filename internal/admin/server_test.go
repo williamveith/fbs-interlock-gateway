@@ -20,7 +20,7 @@ import (
 
 type fakeConfigStore struct {
 	cfg         config.Config
-	safeOutput  bool
+	active      *config.Config
 	updateErr   error
 	updated     config.Config
 	updateCalls int
@@ -38,13 +38,22 @@ func (f *fakeConfigStore) UpdateConfig(newCfg config.Config) error {
 		return f.updateErr
 	}
 
+	if f.active == nil {
+		active := config.Clone(f.cfg)
+		f.active = &active
+	}
 	f.cfg = newCfg
 	return nil
 }
 
-func (f *fakeConfigStore) SafeOutput() bool {
-	return f.safeOutput
+func (f *fakeConfigStore) ActiveConfigSnapshot() config.Config {
+	if f.active != nil {
+		return config.Clone(*f.active)
+	}
+	return config.Clone(f.cfg)
 }
+
+func (f *fakeConfigStore) RestartRequired() bool { return f.active != nil }
 
 type fakeStatusClient struct {
 	getStatus func(
@@ -90,7 +99,7 @@ func newTestAdminServer(
 ) *Server {
 	sharedStatus := statusstore.New(
 		store.ConfigSnapshot(),
-		store.SafeOutput(),
+		config.SafeOutput(store.cfg),
 	)
 
 	return New(
@@ -450,8 +459,8 @@ func TestHandleConfigRejectsUnsupportedMethod(t *testing.T) {
 
 func TestCollectStatuses(t *testing.T) {
 	store := &fakeConfigStore{
-		safeOutput: true,
 		cfg: config.Config{
+			Defaults: config.Defaults{SafeStateOnError: "on"},
 			Tools: []config.Tool{
 				{
 					InterlockName: "DISABLED",
@@ -737,8 +746,8 @@ func waitForStatusRefresh(
 
 func TestStatusReadDoesNotRefreshDevices(t *testing.T) {
 	store := &fakeConfigStore{
-		safeOutput: true,
 		cfg: config.Config{
+			Defaults: config.Defaults{SafeStateOnError: "on"},
 			Tools: []config.Tool{
 				{
 					InterlockName: "TEST",
@@ -1239,7 +1248,7 @@ func TestStatusReadReturnsSharedStoreUpdate(t *testing.T) {
 
 	sharedStatus := statusstore.New(
 		store.ConfigSnapshot(),
-		store.SafeOutput(),
+		config.SafeOutput(store.cfg),
 	)
 	tool := store.cfg.Tools[0]
 	sharedStatus.RecordSuccess(
@@ -1501,5 +1510,64 @@ func TestCollectStatusesPreservesRowWhenAdminStatusDeferred(
 			"deferred Admin status recorded error %q",
 			rows[0].Error,
 		)
+	}
+}
+
+func TestRefreshUsesStartupToolsUntilRestart(t *testing.T) {
+	active := config.Tool{InterlockName: "active", IP: "192.0.2.1", Port: 8081, Enabled: true}
+	store := &fakeConfigStore{cfg: config.Config{
+		Defaults: config.Defaults{SafeStateOnError: "on"},
+		Tools:    []config.Tool{active},
+	}}
+	var probes atomic.Int32
+	server := newTestAdminServer("127.0.0.1:0", store, fakeStatusClient{
+		getStatusAdmin: func(_ context.Context, tool config.Tool) (shelly.SwitchStatus, error) {
+			probes.Add(1)
+			if tool != active {
+				t.Errorf("probed a pending mapping: %q", tool.InterlockName)
+			}
+			return shelly.SwitchStatus{}, errors.New("offline")
+		},
+	}, nil)
+
+	for _, port := range []int{8082, 8081} {
+		pending := config.Config{
+			Defaults: config.Defaults{SafeStateOnError: "off"},
+			Tools:    []config.Tool{{InterlockName: "replacement", IP: "192.0.2.2", Port: port, Enabled: true}},
+		}
+		body, err := json.Marshal(pending)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put := httptest.NewRecorder()
+		server.handleConfig(put, httptest.NewRequest(http.MethodPut, "/api/config", bytes.NewReader(body)))
+		if put.Code != http.StatusOK {
+			t.Fatal(put.Body.String())
+		}
+		get := httptest.NewRecorder()
+		server.handleConfig(get, httptest.NewRequest(http.MethodGet, "/api/config", nil))
+		var editor adminConfigResponse
+		if err := json.Unmarshal(get.Body.Bytes(), &editor); err != nil {
+			t.Fatal(err)
+		}
+		if len(editor.Tools) != 1 || editor.Tools[0].IP != "192.0.2.2" || editor.Tools[0].Port != port {
+			t.Fatal("editor did not return the saved mapping")
+		}
+		refresh := httptest.NewRecorder()
+		server.handleStatus(refresh, httptest.NewRequest(http.MethodGet, "/api/status?refresh=1", nil))
+		waitForStatusRefresh(t, server)
+		cached := httptest.NewRecorder()
+		server.handleStatus(cached, httptest.NewRequest(http.MethodGet, "/api/status", nil))
+		if cached.Header().Get("X-Restart-Required") != "true" {
+			t.Fatal("missing restart notice")
+		}
+		rows := server.statusStore.Snapshot()
+		if len(rows) != 1 || rows[0].Port != active.Port || rows[0].IP != active.IP ||
+			rows[0].Connected || !rows[0].Output || rows[0].Error != "offline" {
+			t.Fatalf("expected only the startup mapping and active fallback, got %+v", rows)
+		}
+	}
+	if probes.Load() != 2 {
+		t.Fatalf("got %d probes, want one per manual refresh", probes.Load())
 	}
 }
