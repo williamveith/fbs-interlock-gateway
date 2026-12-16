@@ -19,6 +19,7 @@ import (
 )
 
 type fakeConfigStore struct {
+	revision    string
 	cfg         config.Config
 	active      *config.Config
 	updateErr   error
@@ -30,12 +31,20 @@ func (f *fakeConfigStore) ConfigSnapshot() config.Config {
 	return f.cfg
 }
 
-func (f *fakeConfigStore) UpdateConfig(newCfg config.Config) error {
+func (f *fakeConfigStore) EditorSnapshot() (config.Config, string) {
+	return f.ConfigSnapshot(), f.revision
+}
+
+func (f *fakeConfigStore) EditConfig(_ context.Context, expected string, edit func(config.Config) config.Config) (string, error) {
+	if expected != "" && expected != f.revision {
+		return "", ErrConfigConflict
+	}
+	newCfg := edit(f.ConfigSnapshot())
 	f.updateCalls++
 	f.updated = newCfg
 
 	if f.updateErr != nil {
-		return f.updateErr
+		return "", f.updateErr
 	}
 
 	if f.active == nil {
@@ -43,7 +52,8 @@ func (f *fakeConfigStore) UpdateConfig(newCfg config.Config) error {
 		f.active = &active
 	}
 	f.cfg = newCfg
-	return nil
+	f.revision = "saved"
+	return f.revision, nil
 }
 
 func (f *fakeConfigStore) ActiveConfigSnapshot() config.Config {
@@ -281,7 +291,7 @@ func TestHandleConfigPut(t *testing.T) {
 
 	if store.updateCalls != 1 {
 		t.Fatalf(
-			"expected UpdateConfig to be called once, got %d",
+			"expected EditConfig to be called once, got %d",
 			store.updateCalls,
 		)
 	}
@@ -346,7 +356,7 @@ func TestHandleConfigPutRejectsInvalidJSON(t *testing.T) {
 
 	if store.updateCalls != 0 {
 		t.Fatalf(
-			"expected UpdateConfig not to be called, got %d calls",
+			"expected EditConfig not to be called, got %d calls",
 			store.updateCalls,
 		)
 	}
@@ -398,7 +408,7 @@ func TestHandleConfigPutReturnsStoreError(t *testing.T) {
 
 	if store.updateCalls != 1 {
 		t.Fatalf(
-			"expected UpdateConfig to be called once, got %d",
+			"expected EditConfig to be called once, got %d",
 			store.updateCalls,
 		)
 	}
@@ -1565,5 +1575,36 @@ func TestRefreshUsesStartupToolsUntilRestart(t *testing.T) {
 	}
 	if probes.Load() != 2 {
 		t.Fatalf("got %d probes, want one per manual refresh", probes.Load())
+	}
+}
+
+func TestConfigRevisionHeaders(t *testing.T) {
+	store := &fakeConfigStore{revision: "initial"}
+	server := newTestAdminServer("127.0.0.1:0", store, fakeStatusClient{}, nil)
+	request := func(method string, revisions ...string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, "/api/config", strings.NewReader(`{"bind":"127.0.0.1","tools":[]}`))
+		for _, revision := range revisions {
+			req.Header.Add("X-Config-Revision", revision)
+		}
+		w := httptest.NewRecorder()
+		server.handleConfig(w, req)
+		return w
+	}
+	if w := request(http.MethodGet); w.Header().Get("X-Config-Revision") != "initial" {
+		t.Fatal("GET omitted the current revision")
+	}
+	if w := request(http.MethodPut, "initial"); w.Code != http.StatusOK || w.Header().Get("X-Config-Revision") != "saved" {
+		t.Fatal("PUT failed to return the committed revision")
+	}
+	if w := request(http.MethodPut, "initial"); w.Code != http.StatusConflict {
+		t.Fatalf("stale submission returned %d", w.Code)
+	}
+	for _, headers := range [][]string{{""}, {"saved", "initial"}} {
+		if w := request(http.MethodPut, headers...); w.Code != http.StatusBadRequest {
+			t.Fatalf("invalid revision headers returned %d", w.Code)
+		}
+	}
+	if store.updateCalls != 1 {
+		t.Fatalf("unexpected write count: %d", store.updateCalls)
 	}
 }

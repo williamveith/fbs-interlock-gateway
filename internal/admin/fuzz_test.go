@@ -2,6 +2,7 @@ package admin
 
 import (
 	"bytes"
+	"context"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -24,7 +25,7 @@ func newFuzzAdminServer(store *fuzzValidatingStore) *Server {
 }
 
 // fuzzValidatingStore has the same validation/commit boundary as the gateway's
-// UpdateConfig: syntactically valid JSON is not necessarily a valid config.
+// EditConfig: syntactically valid JSON is not necessarily a valid config.
 // Unlike fakeConfigStore, it cannot "persist" an invalid configuration.
 type fuzzValidatingStore struct {
 	cfg             config.Config
@@ -38,20 +39,24 @@ type fuzzValidatingStore struct {
 func (s *fuzzValidatingStore) ConfigSnapshot() config.Config       { return config.Clone(s.cfg) }
 func (s *fuzzValidatingStore) ActiveConfigSnapshot() config.Config { return config.Clone(s.active) }
 func (s *fuzzValidatingStore) RestartRequired() bool               { return s.committed }
-func (s *fuzzValidatingStore) UpdateConfig(updated config.Config) error {
+func (s *fuzzValidatingStore) EditorSnapshot() (config.Config, string) {
+	return s.ConfigSnapshot(), "initial"
+}
+func (s *fuzzValidatingStore) EditConfig(_ context.Context, _ string, edit func(config.Config) config.Config) (string, error) {
+	updated := edit(s.ConfigSnapshot())
 	s.updateCalls++
 	config.ApplyDefaults(&updated)
 	updated = config.Clone(updated)
 	s.attempted = updated
 	if err := config.Validate(updated); err != nil {
-		return err
+		return "", err
 	}
 	if s.failPersistence {
-		return errors.New("simulated persistence failure")
+		return "", errors.New("simulated persistence failure")
 	}
 	s.cfg = updated
 	s.committed = true
-	return nil
+	return "saved", nil
 }
 
 // FuzzAdminConfigPut exercises the actual config handler and a validation-aware
@@ -94,7 +99,7 @@ func FuzzAdminConfigPut(f *testing.F) {
 			t.Fatalf("Pragma = %q", got)
 		}
 		if store.updateCalls > 1 {
-			t.Fatalf("UpdateConfig called %d times", store.updateCalls)
+			t.Fatalf("EditConfig called %d times", store.updateCalls)
 		}
 
 		switch response.Code {

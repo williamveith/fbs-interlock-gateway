@@ -59,6 +59,7 @@ const TLS_CONFIG_FIELDS = [
 // =========================
 
 let config = null;
+let configRevision = null;
 let statusRequestInProgress = false;
 let configRequestInProgress = false;
 let saveRequestInProgress = false;
@@ -368,6 +369,7 @@ async function loadConfig() {
             throw new Error('Configuration response has an invalid structure');
         }
 
+        configRevision = response.headers.get('X-Config-Revision');
         config = normalizeLoadedConfig(loadedConfig);
         renderTLSConfig();
         renderConfig();
@@ -1426,6 +1428,11 @@ async function saveConfig() {
         return;
     }
 
+    if (!configRevision) {
+        notify('Missing configuration revision. Reload the page before saving.', 'error', 0);
+        return;
+    }
+
     if (!validateConfigInputs({ report: true })) {
         notify(
             'Correct the highlighted configuration fields before saving.',
@@ -1449,6 +1456,7 @@ async function saveConfig() {
             cache: 'no-store',
             headers: {
                 'Content-Type': 'application/json',
+                'X-Config-Revision': configRevision,
                 Accept: 'application/json'
             },
             body: JSON.stringify(config)
@@ -1458,6 +1466,7 @@ async function saveConfig() {
             response,
             'Saving configuration'
         );
+        configRevision = response.headers.get('X-Config-Revision');
 
         saved = true;
         completedSaves++;

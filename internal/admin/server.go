@@ -41,9 +41,13 @@ const (
 	logExportTimeout  = 5 * time.Minute
 )
 
+const configRevisionHeader = "X-Config-Revision"
+
+var ErrConfigConflict = errors.New("configuration changed since it was loaded. Reload the page and review your changes before saving again")
+
 type ConfigStore interface {
-	ConfigSnapshot() config.Config
-	UpdateConfig(newCfg config.Config) error
+	EditorSnapshot() (config.Config, string)
+	EditConfig(ctx context.Context, expected string, edit func(config.Config) config.Config) (string, error)
 	ActiveConfigSnapshot() config.Config
 	RestartRequired() bool
 }
@@ -290,7 +294,8 @@ func (s *Server) handleConfig(
 }
 
 func (s *Server) handleGetConfig(w http.ResponseWriter) {
-	cfg := s.store.ConfigSnapshot()
+	cfg, revision := s.store.EditorSnapshot()
+	w.Header().Set(configRevisionHeader, revision)
 
 	response := adminConfigResponse{
 		Bind: cfg.Bind,
@@ -343,10 +348,25 @@ func (s *Server) handlePutConfig(
 		return
 	}
 
-	current := s.store.ConfigSnapshot()
-	updated := buildUpdatedConfig(current, request)
+	// Older clients may omit the header. Never treat an empty or duplicate
+	// precondition as an unconditional save.
+	var expected string
+	if values := r.Header.Values(configRevisionHeader); len(values) > 0 {
+		if len(values) != 1 || strings.TrimSpace(values[0]) == "" {
+			http.Error(w, "invalid configuration revision", http.StatusBadRequest)
+			return
+		}
+		expected = values[0]
+	}
 
-	if err := s.store.UpdateConfig(updated); err != nil {
+	revision, err := s.store.EditConfig(r.Context(), expected, func(current config.Config) config.Config {
+		return buildUpdatedConfig(current, request)
+	})
+	if errors.Is(err, ErrConfigConflict) {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	if err != nil {
 		http.Error(
 			w,
 			err.Error(),
@@ -355,6 +375,7 @@ func (s *Server) handlePutConfig(
 		return
 	}
 
+	w.Header().Set(configRevisionHeader, revision)
 	writeJSON(w, http.StatusOK, map[string]bool{
 		"saved":            true,
 		"restart_required": true,

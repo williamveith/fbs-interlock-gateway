@@ -1008,7 +1008,13 @@ A tool with a stored password reports:
 
 An omitted tool protocol is returned as `http`.
 
+The response includes an opaque `X-Config-Revision` header. Each successful save and each gateway startup creates a new revision, including for password-only changes.
+
 ## `PUT /api/config`
+
+The Admin editor sends the revision from its last successful GET or PUT in `X-Config-Revision`. A stale revision returns HTTP 409 without saving or requesting a restart. Copy any unsaved edits before reloading, then review them against the latest values. Successful PUT responses include the new revision. Older API clients may omit the header and can still overwrite newer edits.
+
+Within one gateway process, saves run one at a time from password matching through persistence and publication. Editor reads continue to return the previous snapshot and revision while a save is in progress.
 
 Accepts edited configuration, validates it, preserves existing passwords unless replacement or clearing is explicitly requested, and replaces the authoritative configuration in one SQLite transaction. After a successful database commit, the configured compatibility mirror is regenerated as YAML and its previous contents are preserved as `config.yaml.bak` when possible. The SQLite commit remains authoritative even if the compatibility-mirror write later fails.
 

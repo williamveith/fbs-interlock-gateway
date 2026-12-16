@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"log"
@@ -33,9 +34,10 @@ type Gateway struct {
 
 	// active is immutable for this gateway's lifetime. A successful save
 	// supplies the editor and the next process, never the running listeners.
-	active config.Config
-	saved  *config.Config
-	saveMu sync.Mutex
+	active   config.Config
+	saved    *config.Config
+	saveMu   sync.Mutex
+	revision string
 
 	persistence ConfigPersistence
 
@@ -73,6 +75,7 @@ func NewWithStore(
 	)
 
 	return &Gateway{
+		revision:    rand.Text(),
 		active:      cfg,
 		persistence: persistence,
 		adminAddr:   adminAddr,
@@ -195,13 +198,19 @@ func (g *Gateway) ActiveConfigSnapshot() config.Config {
 
 // ConfigSnapshot returns the latest persisted configuration for the editor.
 func (g *Gateway) ConfigSnapshot() config.Config {
+	cfg, _ := g.EditorSnapshot()
+	return cfg
+}
+
+// EditorSnapshot reads the saved values and their opaque revision together.
+func (g *Gateway) EditorSnapshot() (config.Config, string) {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
 
 	if g.saved != nil {
-		return config.Clone(*g.saved)
+		return config.Clone(*g.saved), g.revision
 	}
-	return g.ActiveConfigSnapshot()
+	return g.ActiveConfigSnapshot(), g.revision
 }
 
 func (g *Gateway) RestartRequired() bool {
@@ -216,25 +225,52 @@ func (g *Gateway) SafeOutput() bool {
 }
 
 func (g *Gateway) UpdateConfig(newCfg config.Config) error {
+	g.saveMu.Lock()
+	defer g.saveMu.Unlock()
+	_, err := g.replaceConfigLocked(newCfg)
+	return err
+}
+
+// EditConfig serializes the entire read/merge/write operation with direct
+// replacements. Never hold mu over disk I/O. Readers see the previous snapshot
+// until Replace has committed SQLite and attempted the compatibility mirror.
+func (g *Gateway) EditConfig(ctx context.Context, expected string, edit func(config.Config) config.Config) (string, error) {
+	g.saveMu.Lock()
+	defer g.saveMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	current, revision := g.EditorSnapshot()
+	if expected != "" && expected != revision {
+		return "", admin.ErrConfigConflict
+	}
+	updated := edit(current)
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	return g.replaceConfigLocked(updated)
+}
+
+// Caller holds saveMu. A failed write leaves both values and revision intact.
+func (g *Gateway) replaceConfigLocked(newCfg config.Config) (string, error) {
 	config.ApplyDefaults(&newCfg)
 	newCfg = config.Clone(newCfg)
 
 	if err := config.Validate(newCfg); err != nil {
-		return fmt.Errorf("invalid config: %w", err)
+		return "", fmt.Errorf("invalid config: %w", err)
 	}
 	if g.persistence == nil {
-		return fmt.Errorf("failed to write config: no configuration persistence store configured")
+		return "", fmt.Errorf("failed to write config: no configuration persistence store configured")
 	}
-	// Publish saves in commit order without holding the snapshot lock across I/O.
-	g.saveMu.Lock()
-	defer g.saveMu.Unlock()
 	if err := g.persistence.Replace(newCfg); err != nil {
-		return fmt.Errorf("failed to write config: %w", err)
+		return "", fmt.Errorf("failed to write config: %w", err)
 	}
 
+	revision := rand.Text()
 	g.mu.Lock()
+	g.revision = revision
 	g.saved = &newCfg
 	g.mu.Unlock()
 
-	return nil
+	return revision, nil
 }
