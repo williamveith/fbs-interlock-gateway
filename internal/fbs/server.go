@@ -3,12 +3,12 @@ package fbs
 import (
 	"context"
 	"fmt"
-	"io"
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
-	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/williamveith/fbs-interlock-gateway/internal/config"
@@ -33,12 +33,7 @@ type Server struct {
 	safeOutput     bool
 	shelly         ShellyClient
 	statusRecorder StatusRecorder
-}
-
-type responseRecorder struct {
-	http.ResponseWriter
-	status int
-	body   strings.Builder
+	requestID      atomic.Uint64
 }
 
 var (
@@ -60,18 +55,22 @@ func NewServer(
 	}
 }
 
-func (s *Server) RunToolServer(ctx context.Context, tool config.Tool) error {
+func (s *Server) toolHandler(tool config.Tool) http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		s.handleFBSRequest(w, r, tool)
 	})
 
+	return mux
+}
+
+func (s *Server) RunToolServer(ctx context.Context, tool config.Tool) error {
 	addr := net.JoinHostPort(s.bind, fmt.Sprintf("%d", tool.Port))
 
 	server := &http.Server{
 		Addr:              addr,
-		Handler:           recoverMiddleware(loggingMiddleware(mux), s.safeOutput),
+		Handler:           s.toolHandler(tool),
 		ReadHeaderTimeout: 2 * time.Second,
 		ReadTimeout:       3 * time.Second,
 		// Shelly operations are bounded by the Shelly client's configured
@@ -82,105 +81,134 @@ func (s *Server) RunToolServer(ctx context.Context, tool config.Tool) error {
 		IdleTimeout:  30 * time.Second,
 	}
 
-	log.Printf("tool=%s listening on %s -> shelly=%s switch=%d", tool.InterlockName, addr, tool.IP, tool.SwitchID)
+	log.Printf("tool=%q listening on %s switch=%d", logTool(tool), addr, tool.SwitchID)
 
 	if err := httpserver.Run(ctx, server); err != nil {
-		return fmt.Errorf("server error for tool=%s port=%d: %w", tool.InterlockName, tool.Port, err)
+		return fmt.Errorf("server error for tool=%q port=%d: %w", logTool(tool), tool.Port, err)
 	}
 
 	return nil
 }
 
-func (s *Server) handleFBSRequest(w http.ResponseWriter, r *http.Request, tool config.Tool) {
-	logFBSRequest(tool, r)
-
-	if r.Method != http.MethodGet {
-		log.Printf(
-			"tool=%q rejected_method method=%q path=%q",
-			tool.InterlockName,
-			r.Method,
-			r.URL.Path,
-		)
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
+// Keep only a bounded, escaped name and the unique listener port in logs.
+func logTool(tool config.Tool) string {
+	const limit = 80
+	if len(tool.InterlockName) > limit {
+		return tool.InterlockName[:limit]
 	}
+	return tool.InterlockName
+}
 
-	if r.URL.RawQuery != "" {
-		log.Printf(
-			"tool=%q rejected_query path=%q query=%q",
-			tool.InterlockName,
-			r.URL.Path,
-			r.URL.RawQuery,
-		)
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-
-	switch r.URL.Path {
-	case "/status":
-		s.handleStatus(w, r, tool)
-
-	case "/on":
-		s.handleSet(w, r, tool, true)
-
-	case "/off":
-		s.handleSet(w, r, tool, false)
-
+func logMethod(method string) string {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodPut, http.MethodPost, http.MethodDelete,
+		http.MethodPatch, http.MethodOptions, http.MethodConnect, http.MethodTrace:
+		return method
 	default:
-		log.Printf(
-			"tool=%q rejected_path path=%q",
-			tool.InterlockName,
-			r.URL.Path,
-		)
+		return "OTHER"
+	}
+}
+
+func logRemote(remote string) string {
+	// RemoteAddr is the socket peer. Never trust forwarding headers.
+	if len(remote) <= 64 {
+		if peer, err := netip.ParseAddrPort(remote); err == nil && peer.Addr().Zone() == "" {
+			return remote
+		}
+	}
+	return "unknown"
+}
+
+func operation(path string) string {
+	switch path {
+	case "/status":
+		return "status"
+	case "/on":
+		return "on"
+	case "/off":
+		return "off"
+	default:
+		return "unknown"
+	}
+}
+
+func (s *Server) handleFBSRequest(w http.ResponseWriter, r *http.Request, tool config.Tool) {
+	start := time.Now()
+	id := s.requestID.Add(1)
+	op := operation(r.URL.Path)
+	method := logMethod(r.Method)
+	remote := logRemote(r.RemoteAddr)
+	log.Printf("FBS_IN id=%d tool=%q port=%d op=%s method=%s remote=%s", id, logTool(tool), tool.Port, op, method, remote)
+
+	status := http.StatusOK
+	outcome, failure := "rejected", "none"
+	var writeErr error
+	var output bool
+	defer func() {
+		if recover() != nil {
+			// A panic value can contain arbitrary data, including request contents.
+			status = http.StatusOK
+			outcome, failure = "fallback", "panic"
+			output = s.safeOutput
+			writeErr = writeFBS(w, output)
+		}
+		reported := "none"
+		if status == http.StatusOK {
+			reported = "off"
+			if output {
+				reported = "on"
+			}
+		}
+		log.Printf("FBS_OUT id=%d port=%d op=%s status=%d duration=%s outcome=%s reported=%s failure=%s write_failed=%t",
+			id, tool.Port, op, status, time.Since(start), outcome, reported, failure, writeErr != nil)
+	}()
+
+	switch {
+	case r.Method != http.MethodGet:
+		status, failure = http.StatusMethodNotAllowed, "rejected_method"
+		http.Error(w, "method not allowed", status)
+		return
+	case r.URL.RawQuery != "":
+		status, failure = http.StatusBadRequest, "rejected_query"
+		http.Error(w, "bad request", status)
+		return
+	case op == "unknown":
+		status, failure = http.StatusNotFound, "rejected_path"
 		http.NotFound(w, r)
+		return
 	}
-}
 
-func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request, tool config.Tool) {
-	status, revision, err := s.shelly.GetStatusOrdered(r.Context(), tool, s.statusRecorder)
+	var revision uint64
+	var err error
+	if op == "status" {
+		var result shelly.SwitchStatus
+		result, revision, err = s.shelly.GetStatusOrdered(r.Context(), tool, s.statusRecorder)
+		output = result.Output
+		outcome = "observed"
+	} else {
+		output = op == "on"
+		revision, err = s.shelly.SetOrdered(r.Context(), tool, output, s.statusRecorder)
+		outcome = "acknowledged"
+	}
 	if err != nil {
-		log.Printf("tool=%s shelly_status_error=%v", tool.InterlockName, err)
-		s.recordFailure(tool, err, revision)
-		writeFBS(w, s.safeOutput)
-		return
+		output = s.safeOutput
+		outcome, failure = "fallback", shelly.FailureFields(err)
 	}
-
+	// Unscheduled requests have no device evidence to publish.
 	if recorder := s.statusRecorder; recorder != nil && revision != 0 {
-		recorder.RecordSuccess(tool, status.Output, revision)
+		switch {
+		case err != nil:
+			recorder.RecordFailure(tool, output, err, revision)
+		case op == "status":
+			recorder.RecordSuccess(tool, output, revision)
+		default:
+			recorder.RecordAcknowledgment(tool, output, revision)
+		}
 	}
-	writeFBS(w, status.Output)
+	writeErr = writeFBS(w, output)
 }
 
-func (s *Server) handleSet(w http.ResponseWriter, r *http.Request, tool config.Tool, on bool) {
-	revision, err := s.shelly.SetOrdered(r.Context(), tool, on, s.statusRecorder)
-	if err != nil {
-		log.Printf("tool=%s shelly_set_error command=%s error=%v", tool.InterlockName, onOff(on), err)
-		s.recordFailure(tool, err, revision)
-		writeFBS(w, s.safeOutput)
-		return
-	}
-
-	if recorder := s.statusRecorder; recorder != nil && revision != 0 {
-		recorder.RecordAcknowledgment(tool, on, revision)
-	}
-	writeFBS(w, on)
-}
-
-func (s *Server) recordFailure(tool config.Tool, err error, revision uint64) {
-	// A request that never got a device slot has no device evidence to publish.
-	if s.statusRecorder == nil || revision == 0 {
-		return
-	}
-
-	s.statusRecorder.RecordFailure(
-		tool,
-		s.safeOutput,
-		err,
-		revision,
-	)
-}
-
-func writeFBS(w http.ResponseWriter, state bool) {
+func writeFBS(w http.ResponseWriter, state bool) error {
 	body := fbsOff
 	if state {
 		body = fbsOn
@@ -190,93 +218,6 @@ func writeFBS(w http.ResponseWriter, state bool) {
 	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 	w.WriteHeader(http.StatusOK)
 
-	if _, err := w.Write(body); err != nil {
-		log.Printf("failed to write FBS response: %v", err)
-	}
-}
-
-func onOff(v bool) string {
-	if v {
-		return "on"
-	}
-	return "off"
-}
-
-func (rr *responseRecorder) WriteHeader(code int) {
-	rr.status = code
-	rr.ResponseWriter.WriteHeader(code)
-}
-
-func (rr *responseRecorder) Write(data []byte) (int, error) {
-	rr.body.Write(data)
-	return rr.ResponseWriter.Write(data)
-}
-
-func loggingMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
-
-		rr := &responseRecorder{
-			ResponseWriter: w,
-			status:         http.StatusOK,
-		}
-
-		next.ServeHTTP(rr, r)
-
-		responseBody := rr.body.String()
-		if len(responseBody) > 2048 {
-			responseBody = responseBody[:2048] + "...[truncated]"
-		}
-
-		log.Printf(
-			"FBS_OUT method=%q url=%q remote=%q status=%d duration=%q body=%q",
-			r.Method,
-			r.URL.String(),
-			r.RemoteAddr,
-			rr.status,
-			time.Since(start),
-			responseBody,
-		)
-	})
-}
-
-func logFBSRequest(tool config.Tool, r *http.Request) {
-	body := ""
-
-	if r.Body != nil && r.ContentLength != 0 {
-		data, err := io.ReadAll(io.LimitReader(r.Body, 64*1024))
-		if err == nil {
-			body = string(data)
-		}
-
-		r.Body = io.NopCloser(strings.NewReader(body))
-	}
-
-	log.Printf(
-		"FBS_IN tool=%q method=%q url=%q proto=%q host=%q remote=%q user_agent=%q content_type=%q accept=%q auth_present=%t body=%q",
-		tool.InterlockName,
-		r.Method,
-		r.URL.String(),
-		r.Proto,
-		r.Host,
-		r.RemoteAddr,
-		r.UserAgent(),
-		r.Header.Get("Content-Type"),
-		r.Header.Get("Accept"),
-		r.Header.Get("Authorization") != "",
-		body,
-	)
-}
-
-func recoverMiddleware(next http.Handler, safeOutput bool) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		defer func() {
-			if recovered := recover(); recovered != nil {
-				log.Printf("panic recovered: %v", recovered)
-				writeFBS(w, safeOutput)
-			}
-		}()
-
-		next.ServeHTTP(w, r)
-	})
+	_, err := w.Write(body)
+	return err
 }

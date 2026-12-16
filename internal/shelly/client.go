@@ -263,11 +263,10 @@ func (c *Client) getStatus(
 		}
 
 		log.Printf(
-			"tool=%s shelly_status_retry host=%s attempt=%d error=%v",
-			tool.InterlockName,
-			tool.IP,
+			"port=%d shelly_status_retry attempt=%d failure=%s",
+			tool.Port,
 			attempt+1,
-			err,
+			FailureFields(err),
 		)
 
 		if err := waitForContext(
@@ -308,7 +307,11 @@ func (c *Client) getStatusOnceWithPriority(
 	if err != nil {
 		return status, err
 	}
-	return decodeSwitchStatus(body, tool.SwitchID)
+	result, err := decodeSwitchStatus(body, tool.SwitchID)
+	if err != nil {
+		return status, &responseError{"invalid_response", err}
+	}
+	return result, nil
 }
 
 // Read one extra byte to distinguish a complete response at the limit from
@@ -316,10 +319,10 @@ func (c *Client) getStatusOnceWithPriority(
 func readRPCResponse(r io.Reader, operation string) ([]byte, error) {
 	body, err := io.ReadAll(io.LimitReader(r, maxResponseBodyBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("read Shelly %s response: %w", operation, err)
+		return nil, &responseError{"incomplete_response", fmt.Errorf("read Shelly %s response: %w", operation, err)}
 	}
 	if len(body) > maxResponseBodyBytes {
-		return nil, fmt.Errorf("shelly %s response exceeds %d bytes", operation, maxResponseBodyBytes)
+		return nil, &responseError{"response_too_large", fmt.Errorf("shelly %s response exceeds %d bytes", operation, maxResponseBodyBytes)}
 	}
 	return body, nil
 }
@@ -403,7 +406,7 @@ func (c *Client) set(ctx context.Context, tool config.Tool, on bool, order *requ
 		Code  json.RawMessage `json:"code"`
 	}
 	if json.Unmarshal(body, &result) != nil || result.WasOn == nil || result.Error != nil || result.Code != nil {
-		return errors.New("invalid Shelly Switch.Set acknowledgment")
+		return &responseError{"invalid_response", errors.New("invalid Shelly Switch.Set acknowledgment")}
 	}
 	return nil
 }
@@ -438,7 +441,7 @@ func (c *Client) Reboot(ctx context.Context, tool config.Tool) error {
 		return err
 	}
 	if !bytes.Equal(bytes.Trim(body, " \r\n\t"), []byte("null")) {
-		return errors.New("invalid Shelly.Reboot acknowledgment")
+		return &responseError{"invalid_response", errors.New("invalid Shelly.Reboot acknowledgment")}
 	}
 	return nil
 }
@@ -450,10 +453,9 @@ func (c *Client) handleHTTPError(tool config.Tool, err error) {
 
 	if IsAuthenticationThrottled(err) {
 		log.Printf(
-			"tool=%s shelly_authentication_throttled ip=%s action=reboot_after_retry error=%v",
-			tool.InterlockName,
-			tool.IP,
-			err,
+			"port=%d shelly_authentication_throttled action=reboot_after_retry failure=%s",
+			tool.Port,
+			FailureFields(err),
 		)
 	}
 
@@ -474,10 +476,9 @@ func (c *Client) scheduleReboot(tool config.Tool, cause error) {
 	if state.inFlight {
 		c.recoveryMu.Unlock()
 		log.Printf(
-			"tool=%s shelly_reboot_suppressed ip=%s reason=in_flight cause=%v",
-			tool.InterlockName,
-			tool.IP,
-			cause,
+			"port=%d shelly_reboot_suppressed reason=in_flight failure=%s",
+			tool.Port,
+			FailureFields(cause),
 		)
 		return
 	}
@@ -486,11 +487,10 @@ func (c *Client) scheduleReboot(tool config.Tool, cause error) {
 		remaining := c.rebootCooldown - now.Sub(state.lastAttempt)
 		c.recoveryMu.Unlock()
 		log.Printf(
-			"tool=%s shelly_reboot_suppressed ip=%s reason=cooldown remaining=%s cause=%v",
-			tool.InterlockName,
-			tool.IP,
+			"port=%d shelly_reboot_suppressed reason=cooldown remaining=%s failure=%s",
+			tool.Port,
 			remaining.Round(time.Second),
-			cause,
+			FailureFields(cause),
 		)
 		return
 	}
@@ -501,10 +501,9 @@ func (c *Client) scheduleReboot(tool config.Tool, cause error) {
 	c.recoveryMu.Unlock()
 
 	log.Printf(
-		"tool=%s shelly_reboot_scheduled ip=%s cause=%v",
-		tool.InterlockName,
-		tool.IP,
-		cause,
+		"port=%d shelly_reboot_scheduled failure=%s",
+		tool.Port,
+		FailureFields(cause),
 	)
 
 	go func() {
@@ -521,18 +520,16 @@ func (c *Client) scheduleReboot(tool config.Tool, cause error) {
 
 		if err != nil {
 			log.Printf(
-				"tool=%s shelly_reboot_failed ip=%s error=%v",
-				tool.InterlockName,
-				tool.IP,
-				err,
+				"port=%d shelly_reboot_failed failure=%s",
+				tool.Port,
+				FailureFields(err),
 			)
 			return
 		}
 
 		log.Printf(
-			"tool=%s shelly_reboot_requested ip=%s delay=%s",
-			tool.InterlockName,
-			tool.IP,
+			"port=%d shelly_reboot_requested delay=%s",
+			tool.Port,
 			rebootDelay,
 		)
 	}()
@@ -1184,15 +1181,14 @@ func (t *requestTiming) wrapError(host string, err error) error {
 		phase = "response_body"
 	}
 
-	return fmt.Errorf(
-		"shelly request host=%s phase=%s elapsed=%s connection_reused=%t tls_resumed=%t: %w",
-		host,
-		phase,
-		time.Since(t.started).Round(time.Millisecond),
-		t.connectionReused,
-		t.tlsResumed,
-		err,
-	)
+	return &transportError{
+		host:    host,
+		phase:   phase,
+		elapsed: time.Since(t.started).Round(time.Millisecond),
+		reused:  t.connectionReused,
+		resumed: t.tlsResumed,
+		cause:   err,
+	}
 }
 
 func requestURI(rawURL string) (string, error) {

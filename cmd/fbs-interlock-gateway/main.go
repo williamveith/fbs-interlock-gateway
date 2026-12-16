@@ -135,6 +135,8 @@ func runGateway(args []string) (runErr error) {
 		app.SetLogExporter(asyncArchive)
 	}
 
+	stopHealth := applog.StartHealthLog(asyncArchive)
+	defer stopHealth()
 	return app.Run(ctx)
 }
 

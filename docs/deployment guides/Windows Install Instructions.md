@@ -898,6 +898,8 @@ Right-click install.bat -> Run as administrator
 
 # View Gateway Logs
 
+Look for `FBS_IN` and `FBS_OUT` in the gateway error log. Match the request ID and listener port. The `PROCESS_HEALTH` event reports resource usage once per minute. See the [logging reference](../../README.md#logging) for field definitions.
+
 Follow gateway standard output:
 
 ```powershell

@@ -2365,12 +2365,34 @@ The installed platform supervisor rebuilds runtime listeners, the shared status 
 
 # Logging
 
-Gateway FBS request logs use:
+## FBS request events
+
+Match `FBS_IN` and `FBS_OUT` by `id` and listener `port` within one gateway process. The ID resets on restart. For example, a failed command with a configured off fallback produces this pair.
 
 ```text
-FBS_IN
-FBS_OUT
+FBS_IN id=42 tool="EQU-TEST-01" port=8081 op=on method=GET remote=192.0.2.1:55100
+FBS_OUT id=42 port=8081 op=on status=200 duration=8ms outcome=fallback reported=off failure=device_http device_status=503 write_failed=false
 ```
+
+`status` is the FBS HTTP status. A 200 response can contain a fallback. Use `outcome` to distinguish `observed`, `acknowledged`, `fallback` and `rejected`. The `reported` field describes the selected FBS response. Only an observation independently establishes the device output at the time of the read. Duration covers handler execution through the response write, excluding any subsequent network flush.
+
+The gateway logs the socket peer, an escaped tool name limited to 80 input bytes, a recognized operation or `unknown`, and a standard HTTP method or `OTHER`. The logger never reads request bodies. It omits paths, query strings, headers, raw response content and arbitrary error or panic messages. Restrict access to both platform logs and exported archives because they still identify tools and peers. Earlier records remain subject to the existing retention policy.
+
+## Process health
+
+One background sampler emits `PROCESS_HEALTH` every minute, beginning after the first interval. It stops before the portable archive drains. Sampling continues if the archive is disabled. It uses Go runtime counters and OS process statistics without forcing garbage collection or contacting devices.
+
+| Field | Interpretation |
+| --- | --- |
+| `interval_ms`, `cpu_percent` | Actual sampling interval and process CPU time as a percentage of that interval. One fully used logical CPU is 100%. Multiple cores can exceed 100%. |
+| `rss_bytes` | Current resident memory from Linux procfs, the Windows working set or a time-limited macOS `/bin/ps` query. Unavailable OS measurements appear as `unavailable`. |
+| `heap_bytes`, `alloc_bytes_delta` | Bytes occupied by Go heap objects and cumulative allocation traffic during the interval. |
+| `goroutines` | Current Go goroutine count. |
+| `gc_cycles_delta`, `gc_cycles_total` | Collections completed during the interval and since process start. |
+| `gc_cpu_seconds_est_total` | Go runtime estimate of cumulative GC CPU seconds. Use this to compare trends across samples. |
+| `archive_dropped_total` | Cumulative records dropped by the portable archive queue, or `disabled`. |
+
+## Shelly diagnostics
 
 Shelly-client operational logs may include:
 
@@ -2393,7 +2415,7 @@ phase=response_headers
 phase=response_body
 ```
 
-They also report whether the HTTP connection was reused and whether the TLS session resumed. FBS status and set failures are logged before the configured safe state is returned. Invalid FBS request shapes are logged as rejected method, query, or path events and return the corresponding HTTP error without changing relay or shared-status state.
+When available, transport failures include elapsed time, connection reuse and TLS session resumption. Device HTTP failures identify the numeric status. The categories `incomplete_response`, `response_too_large` and `invalid_response` distinguish interrupted reads, size limits and malformed RPC replies. Rejected FBS requests use the categories `rejected_method`, `rejected_query` and `rejected_path` and return the corresponding HTTP error without changing relay or shared-status state.
 
 Platform logs:
 

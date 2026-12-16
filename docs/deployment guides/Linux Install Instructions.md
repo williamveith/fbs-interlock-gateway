@@ -984,6 +984,7 @@ Useful gateway markers include:
 ```text
 FBS_IN
 FBS_OUT
+PROCESS_HEALTH
 shelly_status_retry
 shelly_authentication_throttled
 shelly_reboot_scheduled
@@ -991,6 +992,8 @@ shelly_reboot_suppressed
 shelly_reboot_requested
 shelly_reboot_failed
 ```
+
+Match request events by ID and listener port. The `PROCESS_HEALTH` event reports resource usage once per minute. See the [logging reference](../../README.md#logging) for field definitions.
 
 Network failures may identify the observed phase:
 
@@ -1010,7 +1013,7 @@ sudo journalctl \
   --since "24 hours ago" \
   --no-pager |
 grep -Ei \
-  'context deadline exceeded|shelly_status_error|shelly_set_error|phase=|reboot|panic|failed'
+  'outcome=(fallback|rejected)|write_failed=true|phase=|reboot|panic|failed '
 ```
 
 Existing log history remains subject to the host's journald retention settings.

@@ -876,11 +876,14 @@ Useful gateway markers include:
 ```text
 FBS_IN
 FBS_OUT
+PROCESS_HEALTH
 shelly_status_retry
 shelly_reboot_scheduled
 shelly_reboot_requested
 shelly_reboot_failed
 ```
+
+Match request events by ID and listener port. The `PROCESS_HEALTH` event reports resource usage once per minute. See the [logging reference](../../README.md#logging) for field definitions.
 
 Network failures may identify the observed phase:
 
