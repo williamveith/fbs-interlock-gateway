@@ -166,7 +166,7 @@ Use this README for gateway application behavior and architecture, including the
 - cache-only Admin UI polling that does not contact Shelly devices
 - explicit on-demand fleet refresh with up to 32 concurrent workers
 - incremental fleet-refresh publishing that preserves completed partial results
-- revision-protected status merging so older Admin scans cannot overwrite newer FBS results
+- revision-protected status merging so delayed results cannot overwrite newer evidence
 - distinct observed, acknowledged, fallback, and older cached outputs
 - editable per-tool protocol and gateway mutual-TLS file paths
 - password masking and preservation in the Admin API
@@ -909,7 +909,9 @@ The first page load and the **Refresh Status** button use an explicit fleet refr
 
 Fleet workers write each successful or failed device result directly into the shared status store as soon as it completes. Healthy rows therefore become visible while slower devices are still pending, and completed rows remain available if the two-minute refresh context expires.
 
-The shared store uses monotonically increasing revisions. A slow manual refresh that started earlier cannot overwrite a newer FBS result that completed later.
+The Shelly scheduler assigns a status revision when each read or command acquires its device slot. The shared store compares revisions per tool. A delayed observation, acknowledgment or communication failure cannot replace a newer result. A status retry gets a new revision when it reacquires the slot.
+
+Each Admin probe has its own revision. For example, if an FBS command runs while a fleet refresh is scanning other devices, a later probe of that tool can report the observed output. A deferred or preempted Admin probe leaves the existing row intact. An FBS request that never acquires a slot still receives the configured fallback without changing the device row.
 
 The gateway requires a complete 2xx response of at most 4096 bytes. `Switch.Set` must return a JSON object with a Boolean `was_on` (the previous state). `Shelly.Reboot` must return JSON `null`. An interrupted or invalid acknowledgment leaves the outcome unknown. The gateway does not replay the command in response to that uncertainty. For a failed set, FBS receives the configured fallback and Admin records a communication failure.
 
@@ -1075,7 +1077,7 @@ X-Status-Refresh-In-Progress: true
 
 Additional explicit refresh requests share the in-progress scan rather than creating duplicate Shelly traffic. The browser performs cache-only follow-up reads until the header changes to `false`.
 
-Refresh results are merged by tool and revision. A result from an older scan cannot overwrite a newer FBS-derived status.
+Refresh results are merged by tool in device execution order. The start time of a fleet refresh does not determine the order of individual observations.
 
 ## `POST /api/restart`
 
@@ -2343,7 +2345,7 @@ During operation:
 - FBS status and set requests take priority over Admin status probes for the same Shelly
 - an Admin probe never queues behind another device request and can be canceled by arriving FBS traffic
 - Admin deferral preserves the current row while the FBS operation supplies the authoritative update
-- per-device revisions prevent stale scan results from replacing newer FBS results
+- the status store rejects delayed results from earlier device operations
 - requests to one Shelly are serialized and may reuse an idle connection, TLS session, and Digest session
 - transient status failures may receive one retry
 - persistent Shelly HTTP `423` or `429` conditions may schedule a cooldown-protected reboot request

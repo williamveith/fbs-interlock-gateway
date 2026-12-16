@@ -22,29 +22,32 @@ type fuzzShellyClient struct {
 	setCalls     []bool
 }
 
-func (f *fuzzShellyClient) GetStatus(
-	context.Context,
-	config.Tool,
-) (shelly.SwitchStatus, error) {
+func (f *fuzzShellyClient) GetStatusOrdered(
+	_ context.Context,
+	_ config.Tool,
+	source shelly.RevisionSource,
+) (shelly.SwitchStatus, uint64, error) {
+	revision := source.NextRevision()
 	f.getCalls++
 
 	if f.err != nil {
-		return shelly.SwitchStatus{}, f.err
+		return shelly.SwitchStatus{}, revision, f.err
 	}
 
 	return shelly.SwitchStatus{
 		ID:     0,
 		Output: f.statusOutput,
-	}, nil
+	}, revision, nil
 }
 
-func (f *fuzzShellyClient) Set(
+func (f *fuzzShellyClient) SetOrdered(
 	_ context.Context,
 	_ config.Tool,
 	on bool,
-) error {
+	source shelly.RevisionSource,
+) (uint64, error) {
 	f.setCalls = append(f.setCalls, on)
-	return f.err
+	return source.NextRevision(), f.err
 }
 
 type fuzzStatusRecorder struct {

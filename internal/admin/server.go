@@ -53,10 +53,11 @@ type ConfigStore interface {
 }
 
 type StatusClient interface {
-	GetStatusAdmin(
+	GetStatusAdminOrdered(
 		ctx context.Context,
 		tool config.Tool,
-	) (shelly.SwitchStatus, error)
+		source shelly.RevisionSource,
+	) (shelly.SwitchStatus, uint64, error)
 }
 
 type CertificateClient interface {
@@ -592,7 +593,7 @@ func (s *Server) statusSnapshot(
 		ctx, cancel := context.WithTimeout(context.Background(), statusRefreshTimeout)
 		s.refreshDone = make(chan struct{})
 		s.cancelRefresh = cancel
-		go s.refreshStatuses(ctx, s.statusStore.NextRevision())
+		go s.refreshStatuses(ctx)
 	}
 	refreshInProgress := s.refreshDone != nil
 	s.statusMu.Unlock()
@@ -600,7 +601,7 @@ func (s *Server) statusSnapshot(
 	return s.statusStore.Snapshot(), refreshInProgress
 }
 
-func (s *Server) refreshStatuses(ctx context.Context, revision uint64) {
+func (s *Server) refreshStatuses(ctx context.Context) {
 	defer func() {
 		s.statusMu.Lock()
 		s.cancelRefresh()
@@ -610,7 +611,7 @@ func (s *Server) refreshStatuses(ctx context.Context, revision uint64) {
 		s.statusMu.Unlock()
 	}()
 
-	if err := s.collectStatuses(ctx, revision); err != nil && !errors.Is(err, context.Canceled) {
+	if err := s.collectStatuses(ctx); err != nil && !errors.Is(err, context.Canceled) {
 		log.Printf("admin status refresh failed: %v", err)
 	}
 }
@@ -632,10 +633,7 @@ func (s *Server) stopRefresh() error {
 	}
 }
 
-func (s *Server) collectStatuses(
-	ctx context.Context,
-	revision uint64,
-) error {
+func (s *Server) collectStatuses(ctx context.Context) error {
 	cfg := s.store.ActiveConfigSnapshot()
 	safeOutput := config.SafeOutput(cfg)
 	enabledCount := 0
@@ -643,13 +641,7 @@ func (s *Server) collectStatuses(
 	for _, tool := range cfg.Tools {
 		if tool.Enabled {
 			enabledCount++
-			continue
 		}
-
-		s.statusStore.Record(
-			status.Placeholder(tool, safeOutput),
-			revision,
-		)
 	}
 
 	if enabledCount == 0 {
@@ -675,14 +667,14 @@ func (s *Server) collectStatuses(
 					return
 				}
 
-				switchStatus, err :=
-					s.statusClient.GetStatusAdmin(ctx, tool)
+				switchStatus, revision, err :=
+					s.statusClient.GetStatusAdminOrdered(ctx, tool, s.statusStore)
 
 				// Server shutdown is not evidence of a device failure.
 				if errors.Is(ctx.Err(), context.Canceled) {
 					return
 				}
-				if errors.Is(err, shelly.ErrAdminStatusDeferred) {
+				if revision == 0 || errors.Is(err, shelly.ErrAdminStatusDeferred) {
 					continue
 				}
 

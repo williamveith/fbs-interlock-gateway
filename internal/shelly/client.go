@@ -65,6 +65,19 @@ const (
 	requestPriorityFBS
 )
 
+// RevisionSource provides the shared status store's nonblocking sequence.
+// With a source, zero means no attempt was admitted.
+type RevisionSource interface {
+	NextRevision() uint64
+}
+
+// requestOrder belongs to one synchronous call, including its status retries.
+type requestOrder struct {
+	priority requestPriority
+	source   RevisionSource
+	revision uint64
+}
+
 type deviceAuthState struct {
 	gate    chan struct{}
 	session *digestSession
@@ -179,20 +192,36 @@ func (c *Client) GetStatus(
 	ctx context.Context,
 	tool config.Tool,
 ) (SwitchStatus, error) {
-	return c.getStatus(ctx, tool, requestPriorityFBS)
+	result, _, err := c.GetStatusOrdered(ctx, tool, nil)
+	return result, err
+}
+
+// GetStatusOrdered returns the revision of the last admitted status attempt.
+func (c *Client) GetStatusOrdered(ctx context.Context, tool config.Tool, source RevisionSource) (SwitchStatus, uint64, error) {
+	order := requestOrder{priority: requestPriorityFBS, source: source}
+	result, err := c.getStatus(ctx, tool, &order)
+	return result, order.revision, err
 }
 
 func (c *Client) GetStatusAdmin(
 	ctx context.Context,
 	tool config.Tool,
 ) (SwitchStatus, error) {
-	return c.getStatus(ctx, tool, requestPriorityAdmin)
+	result, _, err := c.GetStatusAdminOrdered(ctx, tool, nil)
+	return result, err
+}
+
+// GetStatusAdminOrdered retains low priority. Deferred results must be discarded.
+func (c *Client) GetStatusAdminOrdered(ctx context.Context, tool config.Tool, source RevisionSource) (SwitchStatus, uint64, error) {
+	order := requestOrder{priority: requestPriorityAdmin, source: source}
+	result, err := c.getStatus(ctx, tool, &order)
+	return result, order.revision, err
 }
 
 func (c *Client) getStatus(
 	ctx context.Context,
 	tool config.Tool,
-	priority requestPriority,
+	order *requestOrder,
 ) (SwitchStatus, error) {
 	requestURL, err := rpcURL(
 		tool,
@@ -217,7 +246,7 @@ func (c *Client) getStatus(
 			attemptCtx,
 			tool,
 			requestURL,
-			priority,
+			order,
 		)
 
 		cancel()
@@ -259,11 +288,11 @@ func (c *Client) getStatusOnceWithPriority(
 	ctx context.Context,
 	tool config.Tool,
 	requestURL string,
-	priority requestPriority,
+	order *requestOrder,
 ) (SwitchStatus, error) {
 	var status SwitchStatus
 
-	resp, err := c.doGETWithPriority(ctx, tool, requestURL, priority)
+	resp, err := c.doGETWithPriority(ctx, tool, requestURL, order)
 	if err != nil {
 		return status, err
 	}
@@ -324,6 +353,18 @@ func decodeSwitchStatus(body []byte, expectedID int) (SwitchStatus, error) {
 }
 
 func (c *Client) Set(ctx context.Context, tool config.Tool, on bool) error {
+	_, err := c.SetOrdered(ctx, tool, on, nil)
+	return err
+}
+
+// SetOrdered returns the admitted command's revision even if the RPC fails.
+func (c *Client) SetOrdered(ctx context.Context, tool config.Tool, on bool, source RevisionSource) (uint64, error) {
+	order := requestOrder{priority: requestPriorityFBS, source: source}
+	err := c.set(ctx, tool, on, &order)
+	return order.revision, err
+}
+
+func (c *Client) set(ctx context.Context, tool config.Tool, on bool, order *requestOrder) error {
 	ctx, cancel := c.withRequestTimeout(ctx)
 	defer cancel()
 
@@ -339,7 +380,7 @@ func (c *Client) Set(ctx context.Context, tool config.Tool, on bool) error {
 		return err
 	}
 
-	resp, err := c.doGET(ctx, tool, requestURL)
+	resp, err := c.doGETWithPriority(ctx, tool, requestURL, order)
 	if err != nil {
 		return err
 	}
@@ -382,7 +423,7 @@ func (c *Client) Reboot(ctx context.Context, tool config.Tool) error {
 		return err
 	}
 
-	resp, err := c.doGET(ctx, tool, requestURL)
+	resp, err := c.doGETWithPriority(ctx, tool, requestURL, &requestOrder{priority: requestPriorityFBS})
 	if err != nil {
 		return err
 	}
@@ -591,33 +632,27 @@ func effectiveRedirectPort(u *url.URL) string {
 	}
 }
 
-func (c *Client) doGET(
-	ctx context.Context,
-	tool config.Tool,
-	requestURL string,
-) (*http.Response, error) {
-	return c.doGETWithPriority(
-		ctx,
-		tool,
-		requestURL,
-		requestPriorityFBS,
-	)
-}
-
 func (c *Client) doGETWithPriority(
 	ctx context.Context,
 	tool config.Tool,
 	requestURL string,
-	priority requestPriority,
+	order *requestOrder,
 ) (*http.Response, error) {
 	state := c.authState(deviceKey(tool))
 
-	requestCtx, release, err := state.acquireRequest(ctx, priority)
+	requestCtx, release, err := state.acquireRequest(ctx, order.priority)
 	if err != nil {
 		return nil, fmt.Errorf(
 			"wait for Shelly request slot: %w",
 			err,
 		)
+	}
+
+	// This is the ordering point for both reads and commands. A retry
+	// reacquires the slot and supersedes its previous attempt. Allocate only
+	// the revision here. Publishing to the store never holds the device gate.
+	if order.source != nil {
+		order.revision = order.source.NextRevision()
 	}
 
 	var resp *http.Response
@@ -662,7 +697,7 @@ func (c *Client) doGETWithPriority(
 	}
 
 	body := resp.Body
-	if priority == requestPriorityAdmin {
+	if order.priority == requestPriorityAdmin {
 		body = &contextCauseBody{
 			ReadCloser: body,
 			ctx:        requestCtx,
@@ -952,6 +987,9 @@ func (s *deviceAuthState) acquireRequest(
 	ctx context.Context,
 	priority requestPriority,
 ) (context.Context, func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
 	if priority == requestPriorityAdmin {
 		return s.acquireAdmin(ctx)
 	}
@@ -961,10 +999,6 @@ func (s *deviceAuthState) acquireRequest(
 func (s *deviceAuthState) acquireAdmin(
 	ctx context.Context,
 ) (context.Context, func(), error) {
-	if err := ctx.Err(); err != nil {
-		return nil, nil, err
-	}
-
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -1013,6 +1047,12 @@ func (s *deviceAuthState) acquireFBS(
 		s.mu.Lock()
 		s.fbsWaiters--
 		s.mu.Unlock()
+		// Both select cases can become ready while queued. A canceled
+		// waiter must hand back the slot without ordering a device result.
+		if err := ctx.Err(); err != nil {
+			s.release()
+			return nil, nil, err
+		}
 		return ctx, s.release, nil
 
 	case <-ctx.Done():

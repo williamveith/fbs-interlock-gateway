@@ -71,9 +71,9 @@ func New(cfg config.Config, safeOutput bool) *Store {
 	return store
 }
 
-// NextRevision returns a monotonically increasing revision used to order
-// concurrent updates. A result with an older revision cannot overwrite a newer
-// result for the same tool.
+// NextRevision is called at device admission, once per attempt. Keep it
+// independent of the snapshot lock. Callers publish after releasing the device
+// slot, so Record must compare revisions even for two FBS requests.
 func (s *Store) NextRevision() uint64 {
 	return s.next.Add(1)
 }

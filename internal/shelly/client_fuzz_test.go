@@ -122,7 +122,7 @@ func FuzzShellyHTTPStatus(f *testing.F) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := client.getStatusOnceWithPriority(context.Background(), tool, requestURL, requestPriorityFBS)
+		got, err := client.getStatusOnceWithPriority(context.Background(), tool, requestURL, &requestOrder{priority: requestPriorityFBS})
 		if code >= 300 {
 			var httpErr *HTTPError
 			if !errors.As(err, &httpErr) || httpErr.StatusCode != code {

@@ -20,20 +20,23 @@ type fakeShellyClient struct {
 	setCalls  []bool
 }
 
-func (f *fakeShellyClient) GetStatus(
-	context.Context,
-	config.Tool,
-) (shelly.SwitchStatus, error) {
-	return f.status, f.statusErr
+func (f *fakeShellyClient) GetStatusOrdered(
+	_ context.Context,
+	_ config.Tool,
+	source shelly.RevisionSource,
+) (shelly.SwitchStatus, uint64, error) {
+	revision := source.NextRevision()
+	return f.status, revision, f.statusErr
 }
 
-func (f *fakeShellyClient) Set(
+func (f *fakeShellyClient) SetOrdered(
 	_ context.Context,
 	_ config.Tool,
 	on bool,
-) error {
+	source shelly.RevisionSource,
+) (uint64, error) {
 	f.setCalls = append(f.setCalls, on)
-	return f.setErr
+	return source.NextRevision(), f.setErr
 }
 
 func testTool() config.Tool {

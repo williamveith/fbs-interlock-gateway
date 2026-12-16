@@ -17,12 +17,12 @@ import (
 )
 
 type ShellyClient interface {
-	GetStatus(ctx context.Context, tool config.Tool) (shelly.SwitchStatus, error)
-	Set(ctx context.Context, tool config.Tool, on bool) error
+	GetStatusOrdered(ctx context.Context, tool config.Tool, source shelly.RevisionSource) (shelly.SwitchStatus, uint64, error)
+	SetOrdered(ctx context.Context, tool config.Tool, on bool, source shelly.RevisionSource) (uint64, error)
 }
 
 type StatusRecorder interface {
-	NextRevision() uint64
+	shelly.RevisionSource
 	RecordSuccess(tool config.Tool, output bool, revision uint64)
 	RecordAcknowledgment(tool config.Tool, output bool, revision uint64)
 	RecordFailure(tool config.Tool, safeOutput bool, err error, revision uint64)
@@ -137,41 +137,41 @@ func (s *Server) handleFBSRequest(w http.ResponseWriter, r *http.Request, tool c
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request, tool config.Tool) {
-	status, err := s.shelly.GetStatus(r.Context(), tool)
+	status, revision, err := s.shelly.GetStatusOrdered(r.Context(), tool, s.statusRecorder)
 	if err != nil {
 		log.Printf("tool=%s shelly_status_error=%v", tool.InterlockName, err)
-		s.recordFailure(tool, err)
+		s.recordFailure(tool, err, revision)
 		writeFBS(w, s.safeOutput)
 		return
 	}
 
-	if recorder := s.statusRecorder; recorder != nil {
-		recorder.RecordSuccess(tool, status.Output, recorder.NextRevision())
+	if recorder := s.statusRecorder; recorder != nil && revision != 0 {
+		recorder.RecordSuccess(tool, status.Output, revision)
 	}
 	writeFBS(w, status.Output)
 }
 
 func (s *Server) handleSet(w http.ResponseWriter, r *http.Request, tool config.Tool, on bool) {
-	err := s.shelly.Set(r.Context(), tool, on)
+	revision, err := s.shelly.SetOrdered(r.Context(), tool, on, s.statusRecorder)
 	if err != nil {
 		log.Printf("tool=%s shelly_set_error command=%s error=%v", tool.InterlockName, onOff(on), err)
-		s.recordFailure(tool, err)
+		s.recordFailure(tool, err, revision)
 		writeFBS(w, s.safeOutput)
 		return
 	}
 
-	if recorder := s.statusRecorder; recorder != nil {
-		recorder.RecordAcknowledgment(tool, on, recorder.NextRevision())
+	if recorder := s.statusRecorder; recorder != nil && revision != 0 {
+		recorder.RecordAcknowledgment(tool, on, revision)
 	}
 	writeFBS(w, on)
 }
 
-func (s *Server) recordFailure(tool config.Tool, err error) {
-	if s.statusRecorder == nil {
+func (s *Server) recordFailure(tool config.Tool, err error, revision uint64) {
+	// A request that never got a device slot has no device evidence to publish.
+	if s.statusRecorder == nil || revision == 0 {
 		return
 	}
 
-	revision := s.statusRecorder.NextRevision()
 	s.statusRecorder.RecordFailure(
 		tool,
 		s.safeOutput,

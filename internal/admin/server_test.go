@@ -89,16 +89,18 @@ func (f fakeStatusClient) GetStatus(
 	return f.getStatus(ctx, tool)
 }
 
-func (f fakeStatusClient) GetStatusAdmin(
+func (f fakeStatusClient) GetStatusAdminOrdered(
 	ctx context.Context,
 	tool config.Tool,
-) (shelly.SwitchStatus, error) {
-	if f.getStatusAdmin != nil {
-		return f.getStatusAdmin(ctx, tool)
+	source shelly.RevisionSource,
+) (shelly.SwitchStatus, uint64, error) {
+	revision := source.NextRevision()
+	get := f.getStatusAdmin
+	if get == nil {
+		get = f.GetStatus
 	}
-
-	// Preserve all existing tests that initialize only getStatus.
-	return f.GetStatus(ctx, tool)
+	result, err := get(ctx, tool)
+	return result, revision, err
 }
 
 func newTestAdminServer(
@@ -528,12 +530,7 @@ func TestCollectStatuses(t *testing.T) {
 		nil,
 	)
 
-	revision := server.statusStore.NextRevision()
-
-	if err := server.collectStatuses(
-		context.Background(),
-		revision,
-	); err != nil {
+	if err := server.collectStatuses(context.Background()); err != nil {
 		t.Fatalf("collectStatuses() error = %v", err)
 	}
 
@@ -1372,14 +1369,10 @@ func TestCollectStatusesPublishesAndPreservesPartialResults(
 	)
 	defer cancel()
 
-	revision := server.statusStore.NextRevision()
 	collectionDone := make(chan error, 1)
 
 	go func() {
-		collectionDone <- server.collectStatuses(
-			ctx,
-			revision,
-		)
+		collectionDone <- server.collectStatuses(ctx)
 	}()
 
 	select {
@@ -1488,12 +1481,7 @@ func TestCollectStatusesPreservesRowWhenAdminStatusDeferred(
 		fbsRevision,
 	)
 
-	adminRevision := server.statusStore.NextRevision()
-
-	if err := server.collectStatuses(
-		context.Background(),
-		adminRevision,
-	); err != nil {
+	if err := server.collectStatuses(context.Background()); err != nil {
 		t.Fatalf("collectStatuses() error = %v", err)
 	}
 
