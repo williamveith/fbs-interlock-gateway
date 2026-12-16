@@ -289,28 +289,7 @@ The repository's [Security Policy](SECURITY.md) defines vulnerability-reporting,
 
 # System Architecture
 
-```text
-+------------+        HTTP         +-----------------------+                        +------------------+
-|            |  /status /on /off   |                       |   HTTP or HTTPS RPC    |                  |
-| FBS Server | <-----------------> | fbs-interlock-gateway | <--------------------> | Shelly Relay Box |
-|            |                     |                       |   Digest and/or mTLS   |                  |
-+------------+                     +-----------------------+                        +------------------+
-                                                |                                             |
-                                  successful or |                                             |
-                                  failed result |                                             v
-                                                v                                   Tool monitor / enable
-                                    +---------------------+                         circuit changes state
-                                    | Shared status store |
-                                    +---------------------+
-                                                ^
-                             cache-only polling |
-                         explicit fleet refresh | 
-                                                |
-                                   +------------------------+
-                                   |  Local-only Admin UI   |
-                                   | http://127.0.0.1:18090 |
-                                   +------------------------+
-```
+![App Screenshot](/docs/images/System%20Architecture.jpg)
 
 Normal FBS traffic updates only the affected tool row in the shared status store. The browser reads that in-memory snapshot every three seconds without contacting any Shelly. The **Refresh Status** action explicitly runs a fleet-wide `Switch.GetStatus` scan with up to 32 workers and publishes each completed result immediately. FBS requests have priority over Admin probes for the same device.
 
