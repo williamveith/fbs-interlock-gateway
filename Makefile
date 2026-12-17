@@ -239,7 +239,7 @@ endif
 FUZZ_TIME ?= 100s
 FUZZ_PARALLEL ?= 6
 
-.PHONY: \å
+.PHONY: \
 	run \
 	fmt \
 	fmt-check \
@@ -280,7 +280,7 @@ FUZZ_PARALLEL ?= 6
 	release-darwin-arm64 \
 	release-darwin-amd64 \
 	release \
-	sanitize-log \ 
+	sanitize-log \
 	shelly-auth \
 	ca \
 	gateway-cert \
@@ -1006,7 +1006,7 @@ fuzz:
 	go test ./internal/applog -run='^$$' -fuzz=FuzzTruncateLogRecord -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 	go test ./internal/applog -run='^$$' -fuzz=FuzzLogArchiveWriteExport -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 
-verify: fmt-check tidy-check vet staticcheck test-race test-update scripts-check shellcheck build-check govulncheck
+verify: fmt-check tidy-check vet staticcheck test-race test-update test-e2e scripts-check shellcheck build-check govulncheck
 
 release: \
 	verify \

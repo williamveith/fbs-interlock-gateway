@@ -26,6 +26,14 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Set up browser testing
+        run: |
+          python3 -m venv "$RUNNER_TEMP/e2e-venv"
+          source "$RUNNER_TEMP/e2e-venv/bin/activate"
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          echo "$RUNNER_TEMP/e2e-venv/bin" >> "$GITHUB_PATH"
+
       - name: Verify repository
         run: make verify
 
