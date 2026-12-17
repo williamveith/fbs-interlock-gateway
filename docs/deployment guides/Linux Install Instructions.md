@@ -138,7 +138,7 @@ Gateway listener range: TCP 8081:8981
 
 ## Install the Operating System
 
-Install [**Debian GNU/Linux 12 (Bookworm)** with **GNOME 43.9**](https://www.debian.org/releases/bookworm/debian-installer/).
+Install [**AMD64 Debian 12**](https://cdimage.debian.org/cdimage/archive/12.15.0/amd64/iso-dvd) or [**ARM64 Debian 12**](https://cdimage.debian.org/cdimage/archive/12.15.0/arm64/iso-dvd).
 
 Apply current operating-system updates before deployment:
 

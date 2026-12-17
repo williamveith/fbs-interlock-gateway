@@ -23,6 +23,8 @@ Recovery: python3 scripts/validation/sanitize_gateway_log.py --restore-key
 Usage: python3 scripts/validation/sanitize_gateway_log.py input.log
 Run from the repository root. Reads logs from docs/validation/logs/ and writes
 sanitized-logs-vMAJOR.MINOR.PATCH.logs there. Explicit paths also work.
+The production tables and summary in the adjacent validation report are updated
+after import. Use --no-report for a standalone export.
 Use the same key on subsequent runs. The output itself records keyed archive
 identities so overlapping exports can be merged without a mapping database.
 Legacy randomized outputs must be regenerated from their original exports.
@@ -44,7 +46,10 @@ import subprocess
 import sys
 from contextlib import contextmanager
 from dataclasses import dataclass
-from collections import Counter
+from collections import Counter, defaultdict
+from datetime import datetime, timedelta
+from statistics import mean, median
+from urllib.parse import quote
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -763,7 +768,416 @@ class ReleaseOutput:
             self.temp = None
 
 
-def ingest(input_path, output_dir, secret, initial_version=None):
+# Production reporting uses only sanitized records. The two confirmations below
+# apply only to the original operator-reviewed builds and observation windows.
+
+REPORT_NAME = "Production Performance and Validation Report.md"
+REVIEWED = {
+    "v4.1.0-11-g19750ea": ("2026/10/20 07:30:11", "2026/12/12 17:06:48", "19750ea"),
+    "v4.2.0-1-gb730a6c": ("2026/12/16 15:57:42", "2026/12/17 02:09:21", "b730a6c"),
+}
+DASH = "—"
+
+
+def milliseconds(value):
+    units = {"ns": 1e-6, "µs": .001, "μs": .001, "us": .001,
+             "ms": 1, "s": 1000, "m": 60000, "h": 3600000}
+    if not full(DURATION, value):
+        raise ValueError("invalid response duration")
+    return sum(float(n) * units[u] for n, u in re.findall(r"([0-9.]+)([a-zµμ]+)", value))
+
+
+def percentile(values, q):
+    # Input is sorted once per cohort. Interpolate at (n - 1) * q.
+    i = (len(values) - 1) * q
+    lo = int(i)
+    return values[lo] + (values[min(lo + 1, len(values) - 1)] - values[lo]) * (i - lo)
+
+
+def number(n):
+    return f"{n:,}"
+
+
+def rate(n, total):
+    return f"{n / total:.2%}" if total else DASH
+
+
+def distribution(values, quantiles, precision=1):
+    data = sorted(values)
+    return [f"{percentile(data, q):,.{precision}f}" if data else DASH for q in quantiles]
+
+
+def analyze_release(tag, path):
+    active, requests, samples, starts, gaps, builds = {}, [], [], [], [], []
+    events, arrivals, minutes = Counter(), Counter(), Counter()
+    first = last = shutdown = None
+    build = commit = ""
+    with path.open(encoding="utf-8") as source:
+        next(source)  # Header and archive structure checked by ReleaseOutput.
+        for line in source:
+            if PUBLIC_ARCHIVE.fullmatch(line):
+                events["archives"] += 1
+                continue
+            stamp, msg = line[:19], line[20:].rstrip("\n")
+            now = datetime.fromisoformat(stamp.replace("/", "-"))
+            first, last = first or now, now
+            events["records"] += 1
+            if msg.startswith("fbs-interlock-gateway version="):
+                if not STARTUP.fullmatch(line.rstrip("\n")):
+                    raise ValueError("invalid sanitized startup record")
+                build, commit = (x.split("=", 1)[1] for x in msg.split()[1:3])
+                if release_tag(build) != tag:
+                    raise ValueError("startup build does not match release")
+                if (build, commit) not in builds:
+                    builds.append((build, commit))
+                starts.append(now)
+                if shutdown is not None and now >= shutdown:
+                    gaps.append((now - shutdown).total_seconds())
+                shutdown = None
+                active.clear()
+            elif msg == "shutdown complete":
+                shutdown = now
+                events["stops"] += 1
+            elif msg == "restart requested from admin UI":
+                events["restarts"] += 1
+            elif msg.startswith("gateway exiting with error"):
+                events["error exits"] += 1
+            elif msg.startswith("PROCESS_HEALTH "):
+                if not full(HEALTH, msg):
+                    raise ValueError("invalid process health record")
+                samples.append((now, {k: float(v) for k, v in
+                                      re.findall(r"(\w+)=([0-9.]+)", msg)}))
+            elif msg.startswith(("FBS_IN ", "FBS_OUT ")):
+                fields = dict(re.findall(r"(?:^| )(\w+)=([^ ]+)", msg))
+                modern = "id" in fields
+                op = fields["op"] if modern else fields["url"].lstrip("/")
+                if op not in ("status", "on", "off", "unknown"):
+                    raise ValueError("unexpected operation")
+                key = (fields["id"],) if modern else (fields["remote"], op)
+                if msg.startswith("FBS_IN "):
+                    if key in active:
+                        raise ValueError("ambiguous active request")
+                    req = dict(time=now, op=op, tool=fields["tool"].strip('"'),
+                               port=fields.get("port"), error=None, retry=False,
+                               done=False, offline=False, rejected=False)
+                    active[key] = req
+                    requests.append(req)
+                    arrivals[now] += 1
+                    minutes[now.replace(second=0)] += 1
+                    continue
+                req = active.pop(key, None)
+                if req is None:
+                    events["orphan"] += 1
+                    continue
+                if req["op"] != op or req["port"] != fields.get("port"):
+                    raise ValueError("response does not match incoming operation or listener")
+                req.update(done=True, ms=milliseconds(fields["duration"]))
+                events["200"] += fields["status"] == "200"
+                if modern:
+                    events["structured"] += 1
+                    events["write"] += fields["write_failed"] == "true"
+                    outcome = fields["outcome"]
+                    req["rejected"] = outcome == "rejected"
+                    if outcome not in ("observed", "acknowledged"):
+                        req["error"] = fields.get("phase", fields["failure"])
+                        candidate = (outcome == "fallback" and fields["failure"] == "transport"
+                                     and req["error"] == "dns_lookup")
+                        req["offline"] = candidate and confirmed(build, commit, stamp)
+            elif any(x in msg for x in (" shelly_status_retry ", " shelly_status_error=",
+                                          " shelly_set_error ")):
+                retry = " shelly_status_retry " in msg
+                fields = dict(re.findall(r"(?:^| )(\w+)=([^ ]+)", msg))
+                op = fields.get("command", "status")
+                matches = [r for r in active.values() if r["op"] == op and
+                           (r["tool"] == fields["tool"] if "tool" in fields
+                            else r["port"] == fields.get("port"))]
+                if retry:
+                    events["retry"] += 1
+                    if len(matches) == 1:
+                        matches[0]["retry"] = True
+                        events["linked"] += 1
+                elif len(matches) == 1:
+                    matches[0]["error"] = fields.get("phase", "other")
+                    matches[0]["offline"] = ("no such host" in msg and confirmed(build, commit, stamp))
+                else:
+                    events["unassigned"] += 1
+    return summarize_release(tag, events, requests, arrivals, minutes, first, last,
+                             starts, gaps, samples, builds)
+
+
+def confirmed(build, commit, stamp):
+    window = REVIEWED.get(build)
+    return bool(window and window[0] <= stamp <= window[1] and commit == window[2])
+
+
+def summarize_release(tag, e, requests, arrivals, minutes, first, last, starts, gaps, samples, builds):
+    rows = defaultdict(list)
+
+    def row(name, *values):
+        rows[name].append([tag, *values])
+
+    done = [r for r in requests if r["done"]]
+    eligible = [r for r in done if not r["offline"] and not r["rejected"]]
+    success = [r for r in eligible if r["error"] is None]
+    good = [r for r in success if not r["retry"]]
+    offline = [r for r in done if r["offline"]]
+    errors = Counter(r["error"] for r in eligible if r["error"])
+    n, matched, ok, adjusted = map(len, (requests, done, success, eligible))
+    failed, rejected = sum(errors.values()), sum(r["rejected"] for r in done)
+    counts = Counter(incoming=n, matched=matched, success=ok, offline=len(offline),
+                     failed=failed, eligible=adjusted, rejected=rejected)
+    row("scope", ", ".join(f"`{b}` / `{c}`" for b, c in builds) or DASH,
+        first or DASH, last or DASH, number(e["archives"]), number(e["records"]),
+        len({r["tool"] for r in requests}))
+    row("completion", number(n), number(matched), number(e["200"]), rate(matched, n),
+        n - matched, e["orphan"], e["write"] if e["structured"] else DASH)
+    row("reliability", number(ok), number(len(offline)), failed, rejected,
+        rate(ok, n), f"{number(ok)} / {number(adjusted)}", rate(ok, adjusted))
+    values = [r["ms"] for r in eligible]
+    row("latency", number(adjusted), *distribution(values, [0]),
+        f"{mean(values):,.1f}" if values else DASH, *distribution(values, [.5, .9, .95, .99, 1]))
+    row("thresholds", *[f"{number(x)} ({rate(x, adjusted)})" if adjusted else DASH for x in
+                        [sum(v < 1000 for v in values), sum(v < 3000 for v in values),
+                         sum(v <= 5000 for v in values), sum(v > 5000 for v in values)]])
+    for op, name in (("status", "Status"), ("on", "Activation"), ("off", "Deactivation"),
+                     ("unknown", "Unknown")):
+        received = sum(r["op"] == op for r in requests)
+        if not received:
+            continue
+        den = sum(r["op"] == op for r in eligible)
+        durations = [r["ms"] for r in success if r["op"] == op]
+        row("operations", name, number(received), sum(r["op"] == op for r in offline),
+            den - len(durations), f"{number(len(durations))} / {number(den)}",
+            rate(len(durations), den), *distribution(durations, [.5, .95]))
+    phases = [errors[k] for k in ("tcp_connect", "tls_handshake", "dns_lookup")]
+    row("faults", number(len(offline)), *distribution([r["ms"] for r in offline], [.5, .95, 1], 2),
+        *phases, failed - sum(phases), e["unassigned"])
+    row("retries", e["retry"], e["linked"], sum(r["retry"] for r in success),
+        e["retry"] - e["linked"])
+    weeks = defaultdict(list)
+    if first and (last - first).days >= 7:
+        for r in good:
+            index = (r["time"].date() - first.date()).days // 7
+            weeks[first.date() + timedelta(weeks=index)].append(r["ms"])
+    for date, data in sorted(weeks.items()):
+        row("weekly", str(date) + (" (partial)" if (last.date() - date).days < 6 else ""),
+            number(len(data)), *distribution(data, [.95]))
+    row("load", max(arrivals.values(), default=0), max(minutes.values(), default=0),
+        len(good), len(weeks))
+    for limit in (1, 2, 5, 10, 20, 30):
+        data = [r["ms"] for r in good if (arrivals[r["time"]] == 1 if limit == 1
+                                          else arrivals[r["time"]] >= limit)]
+        if data:
+            row("bursts", "1" if limit == 1 else f"≥ {limit}", number(len(data)),
+                *distribution(data, [.95]))
+    row("lifecycle", len(starts), e["stops"], len(gaps), e["restarts"], e["error exits"],
+        f"{min(gaps):g} / {mean(gaps):.2f} / {max(gaps):g}" if gaps else DASH,
+        f"{sum(gaps):g}" if gaps else DASH, last - starts[-1] if starts else DASH)
+    mib = 1048576
+
+    def series(key, scale=1):
+        return [s[key] / scale for _, s in samples if key in s]
+
+    def triple(key, scale=1, digits=2):
+        data = series(key, scale)
+        return " / ".join(distribution(data, [.5, .95, 1], digits)) if data else DASH
+
+    cpu = [s for _, s in samples if "cpu_percent" in s]
+    weight = sum(s["interval_ms"] for s in cpu)
+    avg = sum(s["interval_ms"] * s["cpu_percent"] for s in cpu) / weight if weight else None
+    row("health", number(len(samples)), samples[-1][0] - samples[0][0] if samples else DASH,
+        f"{avg:.4f}" if avg is not None else DASH, triple("cpu_percent"),
+        triple("rss_bytes", mib), triple("heap_bytes", mib), triple("goroutines", digits=0))
+    end = samples[-1][1] if samples else {}
+    row("memory", *[f"{end[k]/mib:.2f}" if k in end else DASH for k in ("rss_bytes", "heap_bytes")],
+        f"{sum(series('alloc_bytes_delta', mib)):.2f}" if samples else DASH,
+        int(end["gc_cycles_total"]) if end else DASH,
+        f"{end['gc_cpu_seconds_est_total']:.2f}" if end else DASH,
+        max(map(int, series("archive_dropped_total")), default=DASH))
+    for i in range(0, len(samples), 60):
+        block = samples[i:i+60]
+        rss = [s["rss_bytes"] / mib for _, s in block if "rss_bytes" in s]
+        row("blocks", block[0][0], len(block), f"{median(rss):.2f}" if rss else DASH,
+            f"{median(s['heap_bytes'] / mib for _, s in block):.2f}")
+    return rows, counts, last
+
+
+def production_text(report, original, outputs, export_time):
+    newline = "\r\n" if "\r\n" in original else "\n"
+    section = "## 2. Production machine logs"
+    following = "## 3. Automated fuzzing logs"
+    if original.count(section) != 1 or original.count(following) != 1:
+        raise ValueError("expected unique production and fuzzing report headings")
+    before, rest = original.split(section)
+    if following not in rest:
+        raise ValueError("unexpected report section order")
+    old, after = rest.split(following)
+    tables = defaultdict(list)
+    totals = Counter()
+    ends = []
+    tags = sorted(outputs, key=lambda x: tuple(map(int, x[1:].split("."))))
+    missing = set(re.findall(r"(?m)^\| (v\d+\.\d+\.\d+) \|", old)) - set(tags)
+    if missing:
+        raise ValueError("missing production log(s) for " + ", ".join(sorted(missing))
+                         + ". Restore them or use --no-report for a standalone export.")
+    for tag in tags:
+        out = outputs[tag]
+        rows, counts, end = analyze_release(tag, out.temp or out.path)
+        if end:
+            ends.append(end)
+        totals.update(counts)
+        rel = os.path.relpath(out.path, report.parent).replace(os.sep, "/")
+        # Retain the previous UTC boundary for unchanged rows. The log itself
+        # has local event times only, so never guess a UTC offset.
+        boundary = DASH
+        for line in old.splitlines():
+            if line.startswith(f"| {tag} |") and out.path.name in line:
+                cells = [x.strip() for x in line.strip("|").split("|")]
+                if len(cells) in (8, 9):
+                    stamp = cells[3 if " – " in cells[2] else 4]
+                    if full(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", stamp):
+                        boundary = stamp
+                break
+        if out.temp:
+            boundary = export_time
+        rows["scope"][0].insert(4, boundary)
+        rows["scope"][0].append(f"[{out.path.name}]({quote(rel, safe='/.-_')})")
+        for name, records in rows.items():
+            tables[name].extend(records)
+    total, matched = totals["incoming"], totals["matched"]
+    summary = {
+        "Production observation windows": len(tags),
+        "Recorded production FBS requests": number(total),
+        "Matched outgoing response records": f"{number(matched)} ({rate(matched, total)})",
+        "Successful downstream operations": number(totals["success"]),
+        "Confirmed intentionally disconnected interlock requests": number(totals["offline"]),
+        "Other terminal downstream failures": number(totals["failed"]),
+        "Adjusted downstream success": (f"{number(totals['success'])} / {number(totals['eligible'])} "
+                                        f"({rate(totals['success'], totals['eligible'])})"),
+    }
+    for label, value in summary.items():
+        before, count = re.subn(r"(?m)^\| " + re.escape(label) + r" \|[^\r\n]*",
+                                f"| {label} | {value} |", before)
+        if count != 1:
+            raise ValueError("missing or duplicate production summary row: " + label)
+    if ends:
+        before = re.sub(r"(?m)^Production records extend through [^.]+\.",
+                        "Production records extend through " + max(ends).strftime("%B %d, %Y") + ".", before)
+    parts = ["<!-- BEGIN GENERATED PRODUCTION RESULTS -->"]
+
+    def table(name, columns):
+        data = tables[name]
+        if not data:
+            return
+        headers = ["Release"] + columns.split("|")
+        if any(len(row) != len(headers) for row in data):
+            raise ValueError("production table column mismatch")
+        parts.append("\n".join("| " + " | ".join(map(str, row)) + " |"
+                               for row in [headers, ["---"] * len(headers), *data]))
+
+    def chart(title, labels, values, unit, kind="line"):
+        if len(values) < 2:
+            return
+        parts.append('\n'.join(["```mermaid", "xychart-beta", f'    title "{title}"',
+                     "    x-axis " + json.dumps(labels), f'    y-axis "{unit}" 0 --> {int(max(values)*1.1)+1}',
+                     f"    {kind} " + json.dumps(values), "```"]))
+
+    parts.append("### 2.1 Source logs and deployment scope")
+    table("scope", "Build / commit|First event (local)|Last event (local)|Export (UTC)|Archives|Records|Active tools|Production log")
+    parts.append("Each row aggregates one release tag across the builds listed. Event counts exclude archive headers. Active tools received at least one FBS request.")
+    parts.append("### 2.2 Request completion and downstream reliability")
+    table("completion", "Incoming|Matched OUT|HTTP 200|Completion|Unmatched IN|Unmatched OUT|Write failures")
+    table("reliability", "Successes|Confirmed offline|Other failures|Rejected|Success / all IN|Success / eligible|Adjusted success")
+    parts.append("Eligible requests have matched responses and exclude rejections and confirmed intentional disconnections. "
+                 "Legacy success means no attributed terminal error. Structured success requires an observed or acknowledged outcome. "
+                 "An HTTP 200 or fallback response cannot establish physical relay state.")
+    parts.append("### 2.3 Response latency")
+    parts.append("Durations in milliseconds include eligible failures. Compare sample sizes and workloads before drawing conclusions about release changes.")
+    table("latency", "Eligible|Min|Mean|P50|P90|P95|P99|Max")
+    table("thresholds", "Under 1 s|Under 3 s|Within 5 s|Over 5 s")
+    points = [(r[0], float(r[6].replace(",", ""))) for r in tables["latency"] if r[6] != DASH]
+    chart("Eligible request P95 by release", [p[0] for p in points], [p[1] for p in points], "ms", "bar")
+    parts.append("### 2.4 Operation-level performance")
+    table("operations", "Operation|Received|Confirmed offline|Other failures|Success / eligible|Adjusted success|Successful P50 (ms)|Successful P95 (ms)")
+    parts.append("### 2.5 Fault isolation, retries and recovery")
+    parts.append("Offline latency covers operator-confirmed disconnections in the reviewed v4.1.0 and v4.2.0 windows only. Additional DNS failures count as other failures unless explicitly reviewed.")
+    table("faults", "Confirmed offline|Offline P50 (ms)|P95 (ms)|Max (ms)|TCP|TLS|Other DNS|Other phases|Unassigned errors")
+    table("retries", "Retry events|Linked events|Recovered requests|Unassigned events")
+    parts.append("### 2.6 Workload and long-duration stability")
+    parts.append("Weekly and burst percentiles use successful requests without linked retries. Weeks start on each release’s first local date. "
+                 "Burst groups overlap and count arrivals in timestamp buckets.")
+    table("load", "Peak / second|Peak / minute|Error- and retry-free requests|Weekly bins")
+    table("weekly", "Week beginning|Requests|P95 (ms)")
+    table("bursts", "Arrivals in second|Requests|P95 (ms)")
+    parts.append("### 2.7 Process lifecycle")
+    table("lifecycle", "Starts|Stops|Restart pairs|Admin requests|Logged error exits|Gap min / mean / max (s)|Total gap (s)|Last start to last event")
+    parts.append("Restart gaps use local timestamps between shutdown completion and the next version record. They cannot establish service readiness or uptime.")
+    parts.append("### 2.8 System resource utilization")
+    parts.append("Resource triples show median / P95 / maximum. CPU is expressed as a percentage of one logical CPU. Memory uses MiB. A dash indicates unavailable data.")
+    table("health", "Samples|Sample span|Weighted CPU %|CPU %|RSS|Go heap|Goroutines")
+    table("memory", "Final RSS|Final heap|Allocation|Final GC cycles|Final GC CPU (s)|Max dropped")
+    table("blocks", "Block start (local)|Samples|Median RSS|Median heap")
+    for tag in tags:
+        for name, title, unit, col in (("weekly", "weekly P95", "ms", 3), ("blocks", "median RSS by sampling block", "MiB", 3)):
+            data = [r for r in tables[name] if r[0] == tag and r[col] != DASH]
+            # Bound chart width on multi-month deployments. Tables retain all rows.
+            data = data[-12:]
+            chart(f"{tag} {title} (latest {len(data)})",
+                  [str(r[1])[5:16] for r in data],
+                  [float(str(r[col]).replace(",", "")) for r in data], unit)
+    parts.append("<!-- END GENERATED PRODUCTION RESULTS -->")
+    block = "\n\n".join(parts).replace("\n", newline)
+    begin, end = parts[0], parts[-1]
+    if begin in old or end in old:
+        if old.count(begin) != 1 or old.count(end) != 1 or old.index(begin) >= old.index(end):
+            raise ValueError("invalid production report markers")
+        body = old[:old.index(begin)] + block + old[old.index(end) + len(end):]
+    else:
+        body = newline * 2 + block + newline * 2
+    return before + section + body + following + after
+
+
+def publish_with_report(report, outputs, touched, input_path):
+    if report is None:
+        for tag in touched:
+            outputs[tag].publish()
+        return
+    if report.is_symlink() or not report.is_file():
+        raise ValueError("missing or unsafe validation report. Use --report PATH or --no-report.")
+    original = report.read_bytes()
+    with input_path.open(encoding="utf-8") as src:
+        export_time = src.readline().split("generated_utc=")[1][:19].replace("T", " ")
+    try:
+        updated = production_text(report, original.decode("utf-8"), outputs, export_time).encode("utf-8")
+    except (KeyError, IndexError, OverflowError, ValueError) as exc:
+        if isinstance(exc, ValueError) and str(exc).startswith(("missing production", "missing or duplicate", "expected unique")):
+            raise
+        raise ValueError("invalid report structure or sanitized record. No output published.") from None
+    temp = None
+    try:
+        if updated != original:
+            with NamedTemporaryFile(dir=report.parent, prefix=".production-", delete=False) as f:
+                temp = Path(f.name)
+                f.write(updated)
+                f.flush()
+                os.fsync(f.fileno())
+            temp.chmod(stat.S_IMODE(report.stat().st_mode))
+        if report.read_bytes() != original:
+            raise ValueError("report was edited during import. Retry the same export.")
+        for tag in touched:
+            outputs[tag].publish()
+        if temp:
+            os.replace(temp, report)
+            temp = None
+            print(f"Updated {report}")
+        else:
+            print(f"Production report already current: {report}")
+    finally:
+        if temp:
+            temp.unlink(missing_ok=True)
+
+
+def ingest(input_path, output_dir, secret, initial_version=None, report=None):
     key_id = fingerprint(secret, "key-id", "")[:32]
     outputs = {}
     known_archives = {}
@@ -838,8 +1252,7 @@ def ingest(input_path, output_dir, secret, initial_version=None):
         # Sanitize and validate the entire input before replacing any output.
         for tag in touched:
             outputs[tag].flush()
-        for tag in touched:
-            outputs[tag].publish()
+        publish_with_report(report, outputs, touched, input_path)
     finally:
         for output in outputs.values():
             output.cleanup()
@@ -854,6 +1267,9 @@ def main():
     key_actions.add_argument("--backup-key", action="store_true", help="sign, encrypt, upload and verify the local key backup")
     key_actions.add_argument("--restore-key", action="store_true", help="verify and restore the encrypted backup to Keychain")
     parser.add_argument("--output-dir", type=Path, default=Path("docs/validation/logs"))
+    reporting = parser.add_mutually_exclusive_group()
+    reporting.add_argument("--report", type=Path, help="Markdown report (default: beside the logs directory)")
+    reporting.add_argument("--no-report", action="store_true", help="sanitize without updating Markdown")
     parser.add_argument("--initial-version", type=str,
                         help="release tag for an initial truncated export lacking a startup record")
     args = parser.parse_args()
@@ -878,7 +1294,8 @@ def main():
         secret = load_key()
         args.output_dir.mkdir(parents=True, exist_ok=True)
         with lock_output(args.output_dir):
-            tags, added, skipped = ingest(input_path, args.output_dir, secret, args.initial_version)
+            report = None if args.no_report else (args.report or args.output_dir.parent / REPORT_NAME)
+            tags, added, skipped = ingest(input_path, args.output_dir, secret, args.initial_version, report)
     except (ValueError, OSError) as exc:
         if isinstance(exc, ValueError) and not isinstance(exc, UnicodeError):
             parser.exit(1, f"Error: {exc}\n")
