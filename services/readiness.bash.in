@@ -1,0 +1,23 @@
+# Inlined into the Unix install and update scripts. No dependency on jq.
+extract_version() {
+  "$1" -version 2>/dev/null | sed -n 's/.* version=\([^ ]*\).*/\1/p'
+}
+
+wait_for_admin() {
+  local expected="$1" attempt reply
+  for ((attempt=0; attempt<20; attempt++)); do
+    if [[ -z "$expected" ]]; then
+      # Recovery may be restarting a release predating /api/ready.
+      if reply="$(curl -q --noproxy '*' -fsS --max-time 2 -o /dev/null -w '%{http_code}' \
+          "http://127.0.0.1:18090/api/status" 2>/dev/null)" && [[ "$reply" == 200 ]]; then
+        return 0
+      fi
+    elif reply="$(curl -q --noproxy '*' -fsS --max-time 2 --max-filesize 1024 \
+          -w '%{http_code}' "$ADMIN_STATUS_URL" 2>/dev/null)" &&
+        [[ "$reply" == '{"ready":true,"version":"'"$expected"'"}'$'\n200' ]]; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}

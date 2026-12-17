@@ -850,12 +850,14 @@ function createConfigRow(tool, index) {
     }));
 
     const switchIDCell = document.createElement('td');
-    switchIDCell.appendChild(createInput({
-        type: 'number',
+    const switchID = createInput({
         value: tool.switch_id,
         field: 'switch_id',
+        required: true,
         index
-    }));
+    });
+    switchID.inputMode = 'numeric';
+    switchIDCell.appendChild(switchID);
 
     const usernameCell = document.createElement('td');
     usernameCell.appendChild(createInput({
@@ -1017,13 +1019,21 @@ function renderConfig() {
 // CONFIGURATION EDITING
 // =========================
 
+function parseSwitchID(value) {
+    const id = Number(value);
+    return /^[0-9]+$/.test(value) && Number.isSafeInteger(id) ? id : null;
+}
+
 function parseInputValue(input) {
     switch (input.dataset.field) {
         case 'enabled':
             return input.checked;
 
-        case 'port':
         case 'switch_id':
+            // Keep incomplete edits distinct from an explicitly selected zero.
+            return parseSwitchID(input.value);
+
+        case 'port':
             return input.value === ''
                 ? 0
                 : Number(input.value);
@@ -1076,6 +1086,7 @@ function handleConfigInput(event) {
 
     if (
         input.dataset.unique ||
+        field === 'switch_id' ||
         field === 'enabled' ||
         field === 'protocol'
     ) {
@@ -1243,7 +1254,7 @@ function addTool() {
             ip: '',
             protocol: 'http',
             port: nextPort,
-            switch_id: 0,
+            switch_id: null,
             username: null,
             password: null,
             password_set: false,
@@ -1281,9 +1292,9 @@ function normalizeUniqueValue(field, value) {
 }
 
 function validateTLSConfigInputs() {
-    const httpsEnabled = config?.tools.some(tool =>
-        tool.enabled && normalizeProtocol(tool.protocol) === 'https'
-    ) ?? false;
+    const tlsRequired = config?.tools.some(tool =>
+        normalizeProtocol(tool.protocol) === 'https'
+    ) || TLS_CONFIG_FIELDS.some(([id]) => document.getElementById(id)?.value.trim());
 
     let firstInvalid = null;
 
@@ -1293,8 +1304,8 @@ function validateTLSConfigInputs() {
             continue;
         }
 
-        const message = httpsEnabled && input.value.trim() === ''
-            ? 'Required when an enabled tool uses HTTPS.'
+        const message = tlsRequired && input.value.trim() === ''
+            ? 'Provide all three TLS paths when using HTTPS or configuring any TLS file.'
             : '';
 
         input.setCustomValidity(message);
@@ -1364,6 +1375,14 @@ function validateConfigInputs({ report = false } = {}) {
         }
     }
 
+    for (const input of table.querySelectorAll('[data-field="switch_id"]')) {
+        const id = parseSwitchID(input.value);
+        input.setCustomValidity(id === null ? 'Enter a nonnegative whole switch ID, including 0 if intended.' : '');
+        if (!input.checkValidity() && !firstInvalid) {
+            firstInvalid = input;
+        }
+    }
+
     const passwordInputs = [
         ...table.querySelectorAll('[data-field="password"]')
     ];
@@ -1407,6 +1426,7 @@ function validateConfigInputs({ report = false } = {}) {
     }
 
     if (report && firstInvalid) {
+        firstInvalid.closest('details')?.setAttribute('open', '');
         firstInvalid.focus();
         firstInvalid.reportValidity();
     }

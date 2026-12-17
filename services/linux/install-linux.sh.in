@@ -14,7 +14,7 @@ SERVICE_NAME="${APP}.service"
 
 FBS_SOURCE_IP="@FBS_SOURCE_IP@"
 FBS_PORT_RANGE="@FBS_PORT_RANGE@"
-ADMIN_STATUS_URL="http://127.0.0.1:18090/api/status"
+ADMIN_STATUS_URL="http://127.0.0.1:18090/api/ready"
 
 REQUIRED_PACKAGES=(
   lsof
@@ -251,37 +251,25 @@ unit_enabled() {
   systemctl is-enabled --quiet "$1" >/dev/null 2>&1
 }
 
-unit_active() {
-  systemctl is-active --quiet "$1" >/dev/null 2>&1
+# A failed supervisor query is not evidence that a service was stopped.
+unit_state() {
+  local state
+  state="$(systemctl show --property=ActiveState --value "$1")" || return 1
+  case "$state" in
+    active) echo true ;;
+    inactive|failed) echo false ;;
+    *) echo "Cannot install while $1 is $state." >&2; return 1 ;;
+  esac
 }
 
 stop_unit() {
-  local unit_name="$1"
-
-  if unit_exists "$unit_name" || unit_active "$unit_name"; then
-    systemctl stop "$unit_name" >/dev/null 2>&1 || true
+  if unit_exists "$1"; then
+    systemctl stop "$1" || return 1
   fi
+  [[ "$(unit_state "$1")" == false ]]
 }
 
-wait_for_admin() {
-  local attempt=0
-
-  while [[ "$attempt" -lt 20 ]]; do
-    if curl \
-      --fail \
-      --silent \
-      --show-error \
-      --max-time 2 \
-      "$ADMIN_STATUS_URL" >/dev/null 2>&1; then
-      return 0
-    fi
-
-    attempt=$((attempt + 1))
-    sleep 1
-  done
-
-  return 1
-}
+# @READINESS@
 
 verify_database_directory_access() {
   local write_test="${STATE_DIR}/.gateway-write-test.$$"
@@ -326,99 +314,62 @@ verify_database_file() {
   fi
 }
 
-BACKUP_DIR="$(mktemp -d)"
+# @INSTALL_RECOVERY@
+
 MAIN_WAS_ENABLED=false
-MAIN_WAS_ACTIVE=false
 UPDATE_TIMER_WAS_ENABLED=false
-UPDATE_TIMER_WAS_ACTIVE=false
-JOURNALD_WAS_ACTIVE=false
-ROLLBACK_ACTIVE=false
 
-cleanup() {
-  rm -rf "$BACKUP_DIR"
-}
-trap cleanup EXIT
-
-backup_path() {
-  local path="$1"
-  local key="$2"
-
-  if [[ -e "$path" ]]; then
-    cp -a "$path" "$BACKUP_DIR/$key"
-  else
-    : > "$BACKUP_DIR/$key.absent"
-  fi
+stop_for_install() {
+  stop_unit "$UPDATE_TIMER_NAME" || return 1
+  stop_unit "$UPDATE_SERVICE_NAME" || return 1
+  stop_unit "$SERVICE_NAME" || return 1
 }
 
-restore_path() {
-  local path="$1"
-  local key="$2"
-
-  if [[ -e "$BACKUP_DIR/$key" ]]; then
-    rm -rf "$path"
-    mkdir -p "$(dirname "$path")"
-    cp -a "$BACKUP_DIR/$key" "$path"
-  elif [[ -e "$BACKUP_DIR/$key.absent" ]]; then
-    rm -rf "$path"
-  fi
+backup_platform() {
+  backup_path "$INSTALL_DIR/$APP" app
+  backup_path "$INSTALL_DIR/uninstall.sh" uninstall
+  backup_path "$INSTALL_DIR/update.sh" update
+  backup_path "$SERVICE_PATH" main-service
+  backup_path "$JOURNALD_CONFIG_PATH" journald-config
+  backup_path "$UPDATE_SERVICE_PATH" update-service
+  backup_path "$UPDATE_TIMER_PATH" update-timer
 }
 
 restore_unit_state() {
-  local unit_name="$1"
-  local was_enabled="$2"
-  local was_active="$3"
-
-  if [[ "$was_enabled" == true ]]; then
-    systemctl enable "$unit_name" >/dev/null 2>&1 || true
-  else
-    systemctl disable "$unit_name" >/dev/null 2>&1 || true
+  local unit="$1" enabled="$2" active="$3"
+  if [[ "$REPLACING" == true && "$enabled" == true ]]; then
+    systemctl enable "$unit" || return 1
   fi
-
-  if [[ "$was_active" == true ]]; then
-    systemctl start "$unit_name" >/dev/null 2>&1 || true
+  if [[ "$active" == true ]]; then
+    systemctl start "$unit" || return 1
+    [[ "$(unit_state "$unit")" == true ]] || return 1
   fi
 }
 
 rollback_install() {
-  if [[ "$ROLLBACK_ACTIVE" == true ]]; then
-    return
+  if [[ "$REPLACING" == true ]]; then
+    stop_for_install || return 1
+    # Remove newly created enablement links before restoring absent unit files.
+    if [[ "$MAIN_WAS_ENABLED" == false ]] && unit_enabled "$SERVICE_NAME"; then
+      systemctl disable "$SERVICE_NAME" || return 1
+    fi
+    if [[ "$UPDATE_TIMER_WAS_ENABLED" == false ]] && unit_enabled "$UPDATE_TIMER_NAME"; then
+      systemctl disable "$UPDATE_TIMER_NAME" || return 1
+    fi
+    restore_snapshot || return 1
+    systemctl daemon-reload || return 1
+    systemctl reset-failed "$SERVICE_NAME" >/dev/null 2>&1 || true
+    if [[ "$JOURNALD_WAS_ACTIVE" == true ]]; then
+      systemctl restart "$JOURNALD_SERVICE_NAME" || return 1
+    elif [[ "$(unit_state "$JOURNALD_SERVICE_NAME")" == true ]]; then
+      systemctl stop "$JOURNALD_SERVICE_NAME" || return 1
+    fi
   fi
-  ROLLBACK_ACTIVE=true
-
-  echo
-  echo "Rolling back the failed Linux installation..."
-
-  set +e
-  stop_unit "$UPDATE_TIMER_NAME"
-  stop_unit "$UPDATE_SERVICE_NAME"
-  stop_unit "$SERVICE_NAME"
-
-  restore_path "$INSTALL_DIR" "install-dir"
-  restore_path "$SERVICE_PATH" "main-service"
-  restore_path "$JOURNALD_CONFIG_PATH" "journald-config"
-  restore_path "$UPDATE_SERVICE_PATH" "update-service"
-  restore_path "$UPDATE_TIMER_PATH" "update-timer"
-
-  rm -f "${DB_PATH}-journal" "${DB_PATH}-wal" "${DB_PATH}-shm"
-  restore_path "$DB_PATH" "gateway-db"
-
-  systemctl daemon-reload >/dev/null 2>&1 || true
-
-  if [[ "$JOURNALD_WAS_ACTIVE" == true ]]; then
-    systemctl restart "$JOURNALD_SERVICE_NAME" >/dev/null 2>&1 || true
-  else
-    systemctl stop "$JOURNALD_SERVICE_NAME" >/dev/null 2>&1 || true
-  fi
-
-  restore_unit_state "$SERVICE_NAME" "$MAIN_WAS_ENABLED" "$MAIN_WAS_ACTIVE"
-  restore_unit_state "$UPDATE_TIMER_NAME" "$UPDATE_TIMER_WAS_ENABLED" "$UPDATE_TIMER_WAS_ACTIVE"
-  systemctl reset-failed \
-    "$SERVICE_NAME" \
-    "$UPDATE_SERVICE_NAME" \
-    "$UPDATE_TIMER_NAME" \
-    "$JOURNALD_SERVICE_NAME" \
-    >/dev/null 2>&1 || true
-  set -e
+  local rc=0
+  restore_unit_state "$SERVICE_NAME" "$MAIN_WAS_ENABLED" "$MAIN_WAS_ACTIVE" || rc=1
+  if [[ "$MAIN_WAS_ACTIVE" == true ]]; then wait_for_admin "" || rc=1; fi
+  restore_unit_state "$UPDATE_TIMER_NAME" "$UPDATE_TIMER_WAS_ENABLED" "$UPDATE_TIMER_WAS_ACTIVE" || rc=1
+  return "$rc"
 }
 
 install_missing_dependencies
@@ -440,7 +391,7 @@ if [[ "$DEVELOPMENT_INSTALL" == false ]]; then
 fi
 
 echo "Validating application binary..."
-"$BIN_SRC" -version
+EXPECTED_VERSION="$(extract_version "$BIN_SRC")"
 
 echo "Creating service group/user if needed..."
 
@@ -461,30 +412,14 @@ fi
 if unit_enabled "$SERVICE_NAME"; then
   MAIN_WAS_ENABLED=true
 fi
-if unit_active "$SERVICE_NAME"; then
-  MAIN_WAS_ACTIVE=true
-fi
+MAIN_WAS_ACTIVE="$(unit_state "$SERVICE_NAME")"
 if unit_enabled "$UPDATE_TIMER_NAME"; then
   UPDATE_TIMER_WAS_ENABLED=true
 fi
-if unit_active "$UPDATE_TIMER_NAME"; then
-  UPDATE_TIMER_WAS_ACTIVE=true
-fi
-if unit_active "$JOURNALD_SERVICE_NAME"; then
-  JOURNALD_WAS_ACTIVE=true
-fi
+UPDATE_TIMER_WAS_ACTIVE="$(unit_state "$UPDATE_TIMER_NAME")"
+JOURNALD_WAS_ACTIVE="$(unit_state "$JOURNALD_SERVICE_NAME")"
 
-echo "Stopping existing systemd units..."
-stop_unit "$UPDATE_TIMER_NAME"
-stop_unit "$UPDATE_SERVICE_NAME"
-stop_unit "$SERVICE_NAME"
-
-backup_path "$INSTALL_DIR" "install-dir"
-backup_path "$SERVICE_PATH" "main-service"
-backup_path "$JOURNALD_CONFIG_PATH" "journald-config"
-backup_path "$UPDATE_SERVICE_PATH" "update-service"
-backup_path "$UPDATE_TIMER_PATH" "update-timer"
-backup_path "$DB_PATH" "gateway-db"
+begin_install
 
 echo "Creating install directory..."
 install -d \
@@ -500,6 +435,7 @@ install \
   -m 0755 \
   "$BIN_SRC" \
   "$INSTALL_DIR/$APP"
+cmp "$BIN_SRC" "$INSTALL_DIR/$APP"
 
 echo "Installing uninstall.sh..."
 install \
@@ -617,13 +553,11 @@ do
   if ! runuser -u "$SERVICE_USER" -- test -r "$readable_path"; then
     echo "ERROR: Service user cannot read:"
     echo "  $readable_path"
-    rollback_install
     exit 1
   fi
 done
 
 if ! verify_database_directory_access; then
-  rollback_install
   exit 1
 fi
 
@@ -668,7 +602,6 @@ echo "Applying journald namespace configuration..."
 if ! systemctl try-restart "$JOURNALD_SERVICE_NAME"; then
   echo "ERROR: Journald namespace configuration could not be applied:"
   echo "  ${JOURNALD_CONFIG_PATH}"
-  rollback_install
   exit 1
 fi
 
@@ -686,11 +619,10 @@ if ! systemctl restart "$SERVICE_NAME"; then
     -n 100 \
     --no-pager \
     || true
-  rollback_install
   exit 1
 fi
 
-if ! wait_for_admin; then
+if ! wait_for_admin "$EXPECTED_VERSION" || [[ "$(unit_state "$SERVICE_NAME")" != true ]]; then
   echo "ERROR: The Admin API did not become ready."
   systemctl --no-pager --full status "$SERVICE_NAME" || true
 
@@ -701,7 +633,6 @@ if ! wait_for_admin; then
     --no-pager \
     || true
 
-  rollback_install
   exit 1
 fi
 
@@ -710,7 +641,6 @@ echo "Verifying gateway journal namespace..."
 if ! systemctl is-active --quiet "$JOURNALD_SERVICE_NAME"; then
   echo "ERROR: Gateway journal namespace is not active:"
   echo "  ${JOURNALD_SERVICE_NAME}"
-  rollback_install
   exit 1
 fi
 
@@ -721,12 +651,10 @@ if ! journalctl \
 then
   echo "ERROR: Unable to access gateway journal namespace:"
   echo "  ${JOURNAL_NAMESPACE}"
-  rollback_install
   exit 1
 fi
 
 if ! verify_database_file; then
-  rollback_install
   exit 1
 fi
 
@@ -734,13 +662,13 @@ if [[ "$DEVELOPMENT_INSTALL" == false ]]; then
   echo "Enabling hourly auto-update timer..."
   if ! systemctl enable --now "$UPDATE_TIMER_NAME"; then
     echo "ERROR: The auto-update timer could not be enabled."
-    rollback_install
     exit 1
   fi
 else
   echo "Managed automatic updates remain disabled for development testing."
 fi
 
+INSTALL_COMMITTED=true
 echo
 echo "Installed binary:"
 "$INSTALL_DIR/$APP" -version

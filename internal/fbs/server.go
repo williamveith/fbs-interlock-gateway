@@ -65,7 +65,7 @@ func (s *Server) toolHandler(tool config.Tool) http.Handler {
 	return mux
 }
 
-func (s *Server) RunToolServer(ctx context.Context, tool config.Tool) error {
+func (s *Server) BindTool(ctx context.Context, tool config.Tool) (*httpserver.Bound, error) {
 	addr := net.JoinHostPort(s.bind, fmt.Sprintf("%d", tool.Port))
 
 	server := &http.Server{
@@ -73,21 +73,18 @@ func (s *Server) RunToolServer(ctx context.Context, tool config.Tool) error {
 		Handler:           s.toolHandler(tool),
 		ReadHeaderTimeout: 2 * time.Second,
 		ReadTimeout:       3 * time.Second,
-		// Shelly operations are bounded by the Shelly client's configured
-		// end-to-end timeout. A fixed three-second WriteTimeout caused Go to
-		// abandon valid FBS responses whenever mTLS took longer than three
-		// seconds, even when defaults.timeout_ms was intentionally higher.
+		// defaults.timeout_ms is a per-attempt timeout. A fixed three-second
+		// write deadline could cut off a valid FBS response during mTLS or
+		// when a status retry extends the total operation duration.
 		WriteTimeout: 0,
 		IdleTimeout:  30 * time.Second,
 	}
 
-	log.Printf("tool=%q listening on %s switch=%d", logTool(tool), addr, tool.SwitchID)
-
-	if err := httpserver.Run(ctx, server); err != nil {
-		return fmt.Errorf("server error for tool=%q port=%d: %w", logTool(tool), tool.Port, err)
+	bound, err := httpserver.Bind(ctx, server)
+	if err != nil {
+		return nil, fmt.Errorf("bind tool=%q port=%d: %w", logTool(tool), tool.Port, err)
 	}
-
-	return nil
+	return bound, nil
 }
 
 // Keep only a bounded, escaped name and the unique listener port in logs.

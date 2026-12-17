@@ -29,8 +29,12 @@ func TestShutdownCancelsAndJoinsActiveRefresh(t *testing.T) {
 		t.Fatal("refresh never started")
 	}
 	ctx, cancel := context.WithCancel(t.Context())
+	bound, err := server.Bind(ctx, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
 	cancel()
-	if err := server.Run(ctx); err != nil {
+	if err := bound.Serve(ctx); err != nil {
 		t.Fatal(err)
 	}
 	select {

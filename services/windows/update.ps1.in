@@ -11,7 +11,7 @@ $TaskName = 'FBS Interlock Gateway'
 $InstallDirectory = [IO.Path]::GetFullPath('@WINDOWS_INSTALL_DIR@')
 $DatabasePath = [IO.Path]::GetFullPath('@WINDOWS_DB_PATH@')
 $LogDirectory = [IO.Path]::GetFullPath('@WINDOWS_LOG_DIR@')
-$AdminStatusUrl = 'http://127.0.0.1:18090/api/status'
+$AdminStatusUrl = 'http://127.0.0.1:18090/api/ready'
 
 $Repository = 'williamveith/fbs-interlock-gateway'
 $AssetName = "$AppName-windows-amd64.exe"
@@ -83,12 +83,6 @@ function Assert-Amd64Binary {
     if ($machine -ne 0x8664) {
         throw ('The downloaded executable is not amd64. PE machine: 0x{0:X4}' -f $machine)
     }
-}
-
-function Get-Sha256 {
-    param([Parameter(Mandatory)][string]$Path)
-
-    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 
 function Invoke-Download {
@@ -297,25 +291,7 @@ function Start-Gateway {
     Start-ScheduledTask -TaskName $TaskName -TaskPath '\' -ErrorAction Stop
 }
 
-function Wait-ForAdminApi {
-    for ($attempt = 1; $attempt -le 20; $attempt++) {
-        try {
-            $response = Invoke-WebRequest `
-                -Uri $AdminStatusUrl `
-                -UseBasicParsing `
-                -TimeoutSec 2
-
-            if ($response.StatusCode -ge 200 -and $response.StatusCode -lt 300) {
-                return $true
-            }
-        }
-        catch {
-            Start-Sleep -Seconds 1
-        }
-    }
-
-    return $false
-}
+# @WINDOWS_MAINTENANCE@
 
 function Test-DatabaseReady {
     if (-not (Test-Path -LiteralPath $DatabasePath -PathType Leaf)) {
@@ -326,16 +302,9 @@ function Test-DatabaseReady {
 }
 
 function Assert-GatewayReady {
-    if (-not (Wait-ForAdminApi) -or -not (Test-DatabaseReady) -or -not (Test-GatewayRunning)) {
+    param([string]$ExpectedVersion, [switch]$Recovery)
+    if (-not (Wait-ForAdminApi -ExpectedVersion $ExpectedVersion -Recovery:$Recovery) -or -not (Test-DatabaseReady) -or -not (Test-GatewayRunning)) {
         throw 'Gateway startup, Admin API or database validation failed.'
-    }
-}
-
-function Copy-VerifiedFile {
-    param([string]$Source, [string]$Destination, [string]$ExpectedHash)
-    Copy-Item -LiteralPath $Source -Destination $Destination -Force
-    if ((Get-Sha256 -Path $Destination) -ne $ExpectedHash) {
-        throw "File verification failed for $Destination"
     }
 }
 
@@ -383,7 +352,7 @@ function Restore-Gateway {
     }
     if ($wasRunning) {
         if (-not (Test-GatewayRunning)) { Start-Gateway }
-        Assert-GatewayReady
+        Assert-GatewayReady -Recovery
     }
 }
 
@@ -514,6 +483,7 @@ Received: $downloadedSha
         Set-Acl -LiteralPath $stagedPath -AclObject $existingAcl
     }
 
+    if (-not $updateRequired) { $candidateVersion = Get-GatewayVersion -Path $CurrentBinary }
     $wasRunning = Test-GatewayRunning
     if (-not $wasRunning -and (Get-GatewayProcess)) {
         throw 'Gateway is running outside its scheduled task. Maintenance cancelled.'
@@ -543,7 +513,7 @@ Received: $downloadedSha
     if ($wasRunning) {
         $startAttempted = $true
         Start-Gateway
-        Assert-GatewayReady
+        Assert-GatewayReady -ExpectedVersion $candidateVersion
     }
     $recoveryArmed = $false
     Write-Host "Maintenance complete. Gateway previously running: $wasRunning"

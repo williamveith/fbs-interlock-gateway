@@ -2,7 +2,7 @@
 title: "FBS Interlock Gateway"
 subtitle: "Project Overview and Operations Reference"
 author: "William Veith"
-date: "2026-09-04"
+date: "2026-12-17"
 lang: en-US
 ---
 
@@ -48,6 +48,7 @@ lang: en-US
 - [Admin API](#admin-api)
   - [GET /api/config](#get-apiconfig)
   - [PUT /api/config](#put-apiconfig)
+  - [GET /api/ready](#get-apiready)
   - [GET /api/status](#get-apistatus)
   - [GET /api/status?refresh=1](#get-apistatusrefresh1)
   - [POST /api/restart](#post-apirestart)
@@ -66,6 +67,7 @@ lang: en-US
   - [Validation](#validation)
   - [Configuration Ownership](#configuration-ownership)
 - [Development and Validation](#development-and-validation)
+  - [Production Validation](#production-validation)
 - [Building Deployment Packages](#building-deployment-packages)
   - [Prepare Runtime TLS Files](#prepare-runtime-tls-files)
   - [Deployment-Guide PDF Requirements](#deployment-guide-pdf-requirements)
@@ -141,6 +143,7 @@ The Swarm repository is not a fork of the gateway application. Gateway behavior,
 | [Windows Installation and Operations Guide](<docs/deployment guides/Windows Install Instructions.md>) | Windows deployment, Task Scheduler supervision, firewall controls, updates, logging, rollback, and uninstall |
 | [macOS Installation and Operations Guide](<docs/deployment guides/macOS Install Instructions.md>) | macOS deployment, LaunchDaemons, Application Firewall, Packet Filter, updates, logging, rollback, and uninstall |
 | [Shelly Interlock Hardware Guide](<docs/hardware/Shelly Interlock Hardware Guide.md>) | Junction-box materials, per-assembly bills of materials, wiring configurations, label artwork, QR device identity, fabrication, verification, and maintenance |
+| [Production Performance and Validation Report](<docs/validation/Production Performance and Validation Report.md>) | Production request completion, operational success, latency, fault tolerance, restart behavior, and process-health telemetry, with supporting sanitized logs and analysis methodology |
 | [Security Policy](SECURITY.md) | Supported versions, private vulnerability reporting, operational-safety limits, secret handling, coordinated disclosure, and safe-harbor expectations |
 | [`fbs-interlock-gateway-cluster`](https://github.com/williamveith/fbs-interlock-gateway-cluster) | Docker Swarm high-availability deployment, container image assembly, Litestream/Cloudflare R2 persistence, Swarm secrets, physical-node networking, uplink failover, container publication, and cluster recovery operations |
 
@@ -289,28 +292,7 @@ The repository's [Security Policy](SECURITY.md) defines vulnerability-reporting,
 
 # System Architecture
 
-```text
-+------------+        HTTP         +-----------------------+                        +------------------+
-|            |  /status /on /off   |                       |   HTTP or HTTPS RPC    |                  |
-| FBS Server | <-----------------> | fbs-interlock-gateway | <--------------------> | Shelly Relay Box |
-|            |                     |                       |   Digest and/or mTLS   |                  |
-+------------+                     +-----------------------+                        +------------------+
-                                                |                                             |
-                                  successful or |                                             |
-                                  failed result |                                             v
-                                                v                                   Tool monitor / enable
-                                    +---------------------+                         circuit changes state
-                                    | Shared status store |
-                                    +---------------------+
-                                                ^
-                             cache-only polling |
-                         explicit fleet refresh | 
-                                                |
-                                   +------------------------+
-                                   |  Local-only Admin UI   |
-                                   | http://127.0.0.1:18090 |
-                                   +------------------------+
-```
+![App Screenshot](/docs/images/System%20Architecture.jpg)
 
 Normal FBS traffic updates only the affected tool row in the shared status store. The browser reads that in-memory snapshot every three seconds without contacting any Shelly. The **Refresh Status** action explicitly runs a fleet-wide `Switch.GetStatus` scan with up to 32 workers and publishes each completed result immediately. FBS requests have priority over Admin probes for the same device.
 
@@ -528,13 +510,22 @@ cmd/fbs-interlock-gateway/
   main.go
     application entry point, runtime/config CLI flags, version output,
     first-run migration, YAML import/export, and signal handling
+  cli_test.go
+  main_test.go
+    CLI behavior and application startup tests
 
 internal/admin/
   server.go
-  server_test.go
+    local Admin API, incremental fleet refresh, certificate and password
+    management, log export, and FBS-priority Admin status behavior
   web/
-    embedded Admin UI, local Admin API, incremental fleet refresh,
-    and FBS-priority Admin status behavior
+    embedded Admin UI, JavaScript, stylesheets, icons, and web app manifest
+  testdata/fuzz/
+    regression inputs for Admin request protection fuzz tests
+
+internal/applog/
+  asynchronous application logging, log storage, platform-specific
+  health checks, failure handling, and filesystem safety tests
 
 internal/config/
   YAML loading/serialization, relative-path resolution, defaults,
@@ -542,27 +533,32 @@ internal/config/
 
 internal/configstore/
   SQLite schema and migrations, transactional configuration replacement,
-  integrity checks, stable tool IDs, and YAML compatibility mirrors
+  integrity checks, stable tool IDs, YAML compatibility mirrors,
+  and configuration recovery tests
 
 internal/fbs/
-  strict FBS HTTP request validation, FBS-compatible responses, and status recording
+  strict FBS HTTP request validation, FBS-compatible responses,
+  Shelly RPC coordination, request ordering, logging, and status recording
 
 internal/gateway/
   application lifecycle, listener startup, restart, configuration ownership,
-  and shared dependencies
+  configuration persistence, and shared dependencies
 
 internal/httpserver/
   shared HTTP listener shutdown and bounded connection draining
 
 internal/process/
-  listener-port process utilities
+  legacy listener-port utilities, unused during gateway startup
 
 internal/shelly/
   HTTP/HTTPS RPC client, Digest Authentication, mutual TLS,
-  per-device request priority, retry, request timing, and controlled recovery
+  per-device request priority, retry, request timing, diagnostics,
+  error handling, and controlled recovery
 
 internal/status/
   revision-protected shared in-memory Admin status store
+  testdata/fuzz/
+    regression inputs for status revision ordering fuzz tests
 
 internal/updateauth/
   embedded Ed25519 update-trust public key, signed-checksum verifier,
@@ -572,26 +568,61 @@ scripts/pandoc/
   inline-code wrapping filter used by deployment-guide PDF rendering
 
 scripts/tls/
-  private-CA, gateway-client, and per-Shelly certificate generation
+  private client/server CA, gateway-client, and per-Shelly certificate
+  generation scripts and OpenSSL configuration templates
+
+scripts/set-shelly-auth.sh
+  Shelly device authentication configuration utility
+
+scripts/validation/
+  sanitize_gateway_log.py
+    pseudonymizes legacy and structured application log exports for
+    publication while preserving performance and diagnostic measurements
+
+services/
+  install-recovery.bash.in
+    shared installation recovery template
+  readiness.bash.in
+    shared gateway readiness-check template
+  update-lifecycle.sh.in
+    shared update lifecycle template
 
 services/linux/
-  systemd service, production installer, development installer,
-  uninstaller, and updater templates
-
-services/windows/
-  production/development launchers, PowerShell installer,
-  startup supervisor, updater, and uninstaller templates
+  systemd gateway service, update service and timer, journald configuration,
+  production/development installers, uninstaller, and updater templates
 
 services/macos/
   production/development installers, startup wrapper, gateway and update
   LaunchDaemon property lists, Packet Filter anchor, updater, and uninstaller
 
+services/windows/
+  production/development installation launchers, PowerShell installer,
+  maintenance scripts, startup supervisor, updater, and uninstaller templates
+
+scripts/tests/
+  admin_e2e.py
+    end-to-end Admin UI and API tests
+  install-recovery.sh
+  install-recovery.ps1
+    shell and PowerShell installation recovery tests
+  update-recovery.sh
+  update-recovery.ps1
+    shell and PowerShell update recovery tests
+
 docs/
   deployment guides/
-    platform-specific Markdown installation and operations guides rendered to PDF
-    during deployment builds
+    Linux, Windows, and macOS installation and operations guides
+    rendered to PDF during deployment builds
   hardware/
-    Shelly interlock wiring diagrams, junction-box label artwork, and build notes
+    Shelly interlock hardware guide, wiring diagrams, and junction-box
+    label artwork
+  images/
+    system architecture diagram
+  validation/
+    Production Performance and Validation Report.md
+      production performance evaluation, validation results, and methodology
+    logs/
+      sanitized production log exports supporting the validation report
 
 .github/dependabot.yml
   weekly Go-module and GitHub Actions dependency maintenance
@@ -600,11 +631,37 @@ docs/
   CI plus trusted-build, provenance, signing, immutable-release,
   and publication-verification automation
 
+Makefile
+  build, test, packaging, and deployment automation
+
+go.mod
+go.sum
+  Go module definition, dependency versions, and integrity checksums
+
+AGENTS.md
+  repository-specific guidance for coding agents
+
 SECURITY.md
   vulnerability reporting, operational safety, disclosure, and safe-harbor policy
+
+LICENSE
+  project license
 ```
 
-The generated `pki/` and `build/` directories are intentionally excluded from version control. Runtime TLS files are copied directly from the private `pki/` source tree into generated deployment directories; there is no repository-root runtime `tls/` staging directory.
+Go unit tests, regression tests, fuzz tests, benchmarks, and associated fuzz
+corpora are maintained alongside their respective packages under `cmd/` and
+`internal/`. End-to-end and deployment recovery tests are maintained separately
+under `scripts/tests/`.
+
+The generated `pki/` and `build/` directories, local `config.yaml` and
+`config.yaml.bak` files, SQLite journal and shared-memory files, local patches,
+diff output, and editor-specific files are intentionally excluded from version
+control.
+
+Runtime TLS files are copied directly from the private `pki/` source tree into
+generated deployment directories. There is no repository-root runtime `tls/`
+staging directory. The embedded update-signing public key under
+`internal/updateauth/` is maintained in version control.
 
 # FBS-Facing Behavior
 
@@ -624,7 +681,7 @@ FBS
 
 FBS only needs the gateway hostname and assigned gateway port. Shelly hostnames, per-tool protocols, switch IDs, credentials, certificates, and enable states remain in the local gateway configuration.
 
-The FBS server does not impose a fixed three-second response write deadline. The Shelly client's configured end-to-end timeout controls the device operation, allowing valid HTTPS and mutual-TLS requests to complete when `defaults.timeout_ms` is intentionally greater than three seconds.
+The FBS server leaves the response write deadline unset. A fixed three-second deadline could interrupt a valid response during mutual TLS or a status retry. The Shelly [per-attempt timeout](#connection-authentication-priority-and-recovery-behavior) can be longer than three seconds.
 
 ## Endpoints
 
@@ -713,7 +770,17 @@ When credentials are blank or `null`, the gateway performs the RPC without a Dig
 
 ## Connection, Authentication, Priority, and Recovery Behavior
 
-Each Shelly request attempt is bounded by `defaults.timeout_ms`. DNS, TCP connect, TLS handshake, and response-header phases are bounded within that attempt. `Switch.GetStatus` may perform one additional transient-network retry after a short delay, so a failed status operation can consume two attempt budgets plus the retry delay.
+The **per-attempt timeout** (`defaults.timeout_ms`) starts before the Shelly client requests the device slot. Waiting for the slot, DNS lookup, TCP connection, TLS handshake, authentication, and reading the response all share that budget. Digest challenges and HTTP `429` handling use the time remaining in the same attempt.
+
+The **total operation duration** for `Switch.GetStatus` can exceed one timeout. After a retryable network failure, the client waits 150 ms and starts one more attempt with a fresh timeout. When both attempts use their full budgets, the approximate duration is `2 × defaults.timeout_ms + 150` milliseconds.
+
+| Per-attempt timeout | Two full attempts plus the retry delay |
+| ---: | ---: |
+| 3 s | 6.15 s |
+| 5 s | 10.15 s |
+| 10 s | 20.15 s |
+
+These estimates exclude surrounding application overhead. Caller cancellation or an earlier deadline can end either attempt or the delay. The transient network retry applies only to status reads.
 
 Additional behavior:
 
@@ -726,10 +793,10 @@ Additional behavior:
 - the FBS operation records the authoritative result in the same shared status store used by the Admin UI
 - Digest challenges are retained in a per-device session, allowing subsequent requests to send a preemptive Authorization header with an increasing nonce count
 - digest sessions expire after 55 minutes or 30,000 nonce uses and are replaced when the device returns a new challenge
-- retryable status failures are limited to network timeouts, EOF/unexpected EOF, connection reset, connection refused, and broken-pipe conditions and are retried once after 150 milliseconds
+- retryable status failures are limited to network timeouts, EOF/unexpected EOF, connection reset, connection refused, and broken-pipe conditions
 - deprecated `net.Error.Temporary()` classification is not used
 - certificate validation errors, caller cancellation/deadline completion, and Admin deferrals are not retried
-- HTTP `429 Too Many Requests` waits two seconds and retries once
+- HTTP `429 Too Many Requests` triggers a two-second wait and one retry if the attempt still has time remaining
 - a persistent HTTP `429` or an HTTP `423 Locked` schedules one controlled `Shelly.Reboot` request
 - reboot recovery uses a 500-millisecond device reboot delay, suppresses duplicate in-flight attempts, and enforces a five-minute per-device cooldown
 - response and error bodies are bounded to 4 KiB
@@ -913,6 +980,8 @@ The Shelly scheduler assigns a status revision when each read or command acquire
 
 Each Admin probe has its own revision. For example, if an FBS command runs while a fleet refresh is scanning other devices, a later probe of that tool can report the observed output. A deferred or preempted Admin probe leaves the existing row intact. An FBS request that never acquires a slot still receives the configured fallback without changing the device row.
 
+For a status observation, the reply must contain the requested switch `id` and a Boolean `output`. A top-level RPC `error` or `code`, repeated decision fields (`id`, `output`, `was_on`), or an acknowledgment that specifies a different switch or output invalidates the reply. Additional telemetry such as temperature and energy is accepted.
+
 The gateway requires a complete 2xx response of at most 4096 bytes. `Switch.Set` must return a JSON object with a Boolean `was_on` (the previous state). `Shelly.Reboot` must return JSON `null`. An interrupted or invalid acknowledgment leaves the outcome unknown. The gateway does not replay the command in response to that uncertainty. For a failed set, FBS receives the configured fallback and Admin records a communication failure.
 
 A successful `/on` or `/off` result represents the state accepted by `Switch.Set`. Use **Refresh Status** when an independent `Switch.GetStatus` verification is required.
@@ -927,7 +996,7 @@ Admin status probes use a distinct low-priority Shelly operation:
 - the FBS status or command result updates the same shared row the Admin probe was attempting to refresh
 - Digest nonce use and relay operations remain serialized because only one actual Shelly RPC is active per device
 
-This keeps Admin fleet verification responsive without allowing it to consume the FBS request timeout budget.
+FBS requests take priority over Admin probes. The time it takes a canceled probe to release the device slot counts toward the FBS per-attempt timeout.
 
 ## Admin Server Protections
 
@@ -991,6 +1060,7 @@ http://127.0.0.1:18090
 ```text
 GET  /api/config
 PUT  /api/config
+GET  /api/ready
 GET  /api/status
 GET  /api/status?refresh=1
 POST /api/restart
@@ -1014,6 +1084,10 @@ The response includes an opaque `X-Config-Revision` header. Each successful save
 
 ## `PUT /api/config`
 
+Each submitted tool, including a disabled tool, needs an explicit integer `switch_id` from 0 through 9007199254740991. The upper bound keeps the value exact in the browser. An empty field blocks saving. Enter `0` to select channel zero. New rows start blank. The Admin API rejects omitted, null and duplicate switch IDs within a tool.
+
+Leave all three Shelly TLS file paths empty for plain HTTP or supply the complete set. HTTPS requires the complete set. Before committing an Admin save, the gateway reads the configured files as the service account and loads the CA and matching certificate/key pair with the startup loader. Each PEM file must be a regular file of at most 4 MiB. Failed validation leaves the previous configuration and revision intact. Files can still change after validation. This check makes no network calls and does not check a remote device's certificate.
+
 The Admin editor sends the revision from its last successful GET or PUT in `X-Config-Revision`. A stale revision returns HTTP 409 without saving or requesting a restart. Copy any unsaved edits before reloading, then review them against the latest values. Successful PUT responses include the new revision. Older API clients may omit the header and can still overwrite newer edits.
 
 Within one gateway process, saves run one at a time from password matching through persistence and publication. Editor reads continue to return the previous snapshot and revision while a save is in progress.
@@ -1030,6 +1104,18 @@ The request can update:
 A successful response indicates that a restart is required. The Admin UI requests it automatically. Direct API clients must request the restart separately. If the restart is delayed or fails, the editor retains the saved values. FBS listeners, Shelly connections, manual refreshes, certificates and fallback reporting continue to use the startup configuration.
 
 Admin shows a restart notice after each successful save, including an unchanged save. The existing status requests carry the `X-Restart-Required` response header so the notice survives a page reload and clears when a newly started gateway reports `false`.
+
+## `GET /api/ready`
+
+The loopback Admin API starts serving after SQLite and the Shelly client initialize and every enabled FBS listener and the Admin listener bind. An occupied port causes startup to fail and releases earlier reservations. The gateway leaves the existing listener alone. A configuration with no enabled tools can still become ready. Readiness is independent of physical device connectivity.
+
+A successful check returns HTTP 200 with a compact JSON body. The version is the running binary's `-version` value. For example, a development build returns the following body.
+
+```json
+{"ready":true,"version":"dev"}
+```
+
+Installers and updaters require this response with the expected version when starting a candidate. They also verify supervisor state and the database. Only recovery of a previous installation uses the older `/api/status` probe for compatibility. During shutdown the readiness handler returns HTTP 503 until the listener closes.
 
 ## `GET /api/status`
 
@@ -1142,7 +1228,7 @@ If the database is uninitialized and the legacy YAML is absent or invalid, the g
 
 ## Admin changes
 
-The existing Admin API remains unchanged. `PUT /api/config` still validates the complete proposed configuration before accepting it, but persistence is now a SQLite transaction rather than an authoritative YAML rewrite. A successful save still requests a process restart so listeners, TLS state, the Shelly transport, and status structures are rebuilt exactly as before. After the SQLite commit, the configured YAML compatibility mirror is regenerated and the previous YAML is preserved as `config.yaml.bak` when possible.
+`PUT /api/config` validates the complete proposed configuration before accepting it, but persistence is now a SQLite transaction rather than an authoritative YAML rewrite. A successful save still requests a process restart so listeners, TLS state, the Shelly transport, and status structures are rebuilt exactly as before. After the SQLite commit, the configured YAML compatibility mirror is regenerated and the previous YAML is preserved as `config.yaml.bak` when possible.
 
 Database constraints additionally prevent invalid ports, invalid booleans, invalid protocols, invalid switch IDs, duplicate listener ports, and invalid singleton settings from being committed.
 
@@ -1230,7 +1316,7 @@ Create a starter YAML configuration for first-run/local initialization:
 make init-config
 ```
 
-The target preserves an existing local `config.yaml`. The generated starter uses a five-second Shelly request-attempt timeout and relative TLS paths that work with the installed layout on every supported platform. If `defaults.timeout_ms` is omitted from an existing configuration, the runtime default remains three seconds:
+The target preserves an existing local `config.yaml`. The generated starter uses a five-second per-attempt timeout for Shelly requests and relative TLS paths that work with the installed layout on every supported platform. If `defaults.timeout_ms` is omitted from an existing configuration, the runtime default remains three seconds.
 
 ```yaml
 bind: 0.0.0.0
@@ -1295,7 +1381,7 @@ When any TLS path is populated, the gateway initializes its TLS client from thos
 | Field | Purpose |
 | --- | --- |
 | `bind` | Address used by FBS-facing listeners. Use `0.0.0.0` to listen on all interfaces. |
-| `defaults.timeout_ms` | Timeout applied to each Shelly request attempt. The generated starter uses `5000` milliseconds; an omitted value defaults to `3000` milliseconds at runtime. A retried status operation can use a second attempt plus the 150-millisecond retry delay. |
+| `defaults.timeout_ms` | Shelly per-attempt timeout in milliseconds. The generated starter uses `5000`. The runtime default is `3000`. See [total operation duration for status retries](#connection-authentication-priority-and-recovery-behavior). |
 | `defaults.safe_state_on_error` | State reported when an interlock cannot be reached. Usually `off`. |
 | `defaults.shelly_tls.server_ca_file` | CA certificate used to verify HTTPS Shelly server certificates. |
 | `defaults.shelly_tls.client_cert_file` | Gateway client certificate presented to HTTPS Shellies. |
@@ -1304,7 +1390,7 @@ When any TLS path is populated, the gateway initializes its TLS client from thos
 | `tools[].ip` | Shelly or network-interlock hostname/IP without a URL scheme, path, or port. |
 | `tools[].protocol` | Shelly RPC scheme: `http` or `https`. Omitted values default to `http`. |
 | `tools[].port` | FBS-facing gateway listener port. |
-| `tools[].switch_id` | Shelly relay ID. This is commonly `0` for a single-output device. |
+| `tools[].switch_id` | Nonnegative Shelly relay ID. Enter `0` explicitly for channel zero in Admin. |
 | `tools[].username` | Optional Shelly RPC username. |
 | `tools[].password` | Optional Shelly RPC password used for Digest Authentication. |
 | `tools[].enabled` | Whether the gateway starts the listener and contacts the device. |
@@ -1320,7 +1406,7 @@ Application validation includes:
 - listener ports within `8081` through `8981`
 - duplicate listener ports
 - valid nonnegative switch IDs
-- required TLS file paths when an applicable tool uses HTTPS
+- all three TLS file paths whenever any path is supplied or an applicable tool uses HTTPS
 - valid defaults
 
 SQLite constraints provide an additional persistence boundary for invalid ports, invalid booleans, invalid protocols, invalid switch IDs, duplicate listener ports, and invalid singleton settings.
@@ -1360,6 +1446,8 @@ make shellcheck
 make verify
 ```
 
+Run `make test-e2e` separately on an isolated development host with Python 3, Playwright for Python, Chromium, Bash, curl, and free loopback port 18090. It launches a test binary against temporary databases, checks listener conflicts, and drives the actual Admin page through a save and restart. It also exercises an unavailable log archive, interrupted SQLite writes and concurrent CLI and Admin transactions. The last check covers atomic persistence across restart. Stop the service before a real CLI import because the Admin editor's revision check is local to one gateway process.
+
 `make verify` runs:
 
 1. `gofmt` verification without modifying source files
@@ -1367,7 +1455,7 @@ make verify
 3. `go vet ./...`
 4. `go tool staticcheck ./...`
 5. all Go tests under the race detector, including SQLite configuration round trips/migration, strict FBS request-shape validation, Admin/FBS preemption, incremental fleet refresh, independent configuration-copy, shared-status, Digest, TLS, retry/recovery, and signed-update authorization tests
-6. Bash syntax checks for top-level helpers, TLS helpers, and Linux/macOS deployment scripts
+6. installer and updater failure simulations with temporary files and fake supervisors, plus Bash syntax checks for top-level helpers, TLS helpers, and Linux/macOS deployment scripts
 7. ShellCheck across `scripts/` and `services/` shell source/templates
 8. PowerShell parser validation for the Windows installer, updater, and uninstaller when `pwsh` is available
 9. a platform-independent check for ambiguous PowerShell variable interpolation before a colon
@@ -1402,6 +1490,21 @@ make shelly-cert
 Deployment package builds additionally require the PDF toolchain described below because the platform Markdown guides are rendered into the build directories.
 
 The private `pki/` tree is ignored by Git. Do not commit generated CA material, gateway or Shelly private keys, production configuration, or release-signing secrets.
+
+## Production Validation
+
+The [Production Performance and Validation Report](<docs/validation/Production Performance and Validation Report.md>) documents the gateway's observed behavior under actual production workloads and network conditions. It covers request completion, downstream operational reliability, response-time distributions, arrival bursts, fault isolation, restart recovery, and, where available, process-health telemetry.
+
+| Production dataset | Observation period | Matched FBS requests | Recorded response completion | Adjusted operational success |
+| --- | --- | ---: | ---: | ---: |
+| [`v4.1.0-11-g19750ea`](docs/validation/logs/sanitized-logs-20261212T230648Z.log) | October 20 – December 12, 2026 | 11,972 | 100.00% | 99.77% |
+| [`v4.2.0-1-gb730a6c`](docs/validation/logs/sanitized-logs-20261217T080921Z.log) | December 16–17, 2026 | 131 | 100.00% | 100.00% |
+
+Adjusted operational success excludes only requests to interlocks confirmed to be intentionally unplugged, while retaining other downstream failures. The newer dataset also includes CPU, resident memory, Go heap, goroutine, garbage collection, and archive-drop telemetry.
+
+These are observational production results, not controlled saturation tests, independently measured availability, or verification of physical relay state. The two datasets cover different builds, observation periods, and workloads. Refer to the validation report for the complete results, calculation methodology, and limitations.
+
+The supporting exports are maintained under `docs/validation/logs/` and processed using [`scripts/validation/sanitize_gateway_log.py`](scripts/validation/sanitize_gateway_log.py). Raw production logs and private deployment identifiers must not be committed.
 
 # Building Deployment Packages
 
@@ -1732,7 +1835,7 @@ The production Linux installer:
 - preserves the existing YAML rollback source/mirror and installed TLS identity
 - installs a systemd service that passes both `-config` and the authoritative `/var/lib/.../gateway.sqlite3` `-db` path
 - verifies that the service account can read the YAML/TLS files and can create state files in the database directory
-- starts the gateway, waits for the Admin API, and requires a non-empty service-account-readable/writable SQLite database
+- starts the gateway, checks the running version at `/api/ready`, and requires a non-empty service-account-readable/writable SQLite database
 - enables the hourly update timer only after the production gateway has passed health/database validation
 - restores the previous application, database, units, and service state when installation validation fails
 
@@ -1789,7 +1892,7 @@ The Windows installer:
 - runs the production update task as `SYSTEM`
 - uses `start.bat` as a two-second restart supervisor and passes explicit `-config` and `-db` paths
 - sets default inbound firewall behavior to block and installs a source-, port-, and executable-restricted allow rule
-- starts the gateway, validates the Admin API, and requires a non-empty SQLite database
+- starts the gateway, checks the running version at `/api/ready`, and requires a non-empty SQLite database
 - restores the previous database/files/task definitions when installation validation fails
 - installs the hourly updater only in production mode
 
@@ -1850,7 +1953,7 @@ The macOS installer:
 - verifies that `_fbs-gateway` can create/remove files in the Application Support directory
 - installs a startup wrapper that passes explicit `-config` and `-db` paths
 - enables the gateway LaunchDaemon before bootstrapping it, then starts it
-- waits for the Admin API and requires a non-empty database that `_fbs-gateway` can read and write
+- checks the running version at `/api/ready` and requires a non-empty database that `_fbs-gateway` can read and write
 - installs the main LaunchDaemon and the hourly update LaunchDaemon in production mode
 - registers the executable with the Application Firewall
 - installs and validates a managed `pf` anchor and managed block in `/etc/pf.conf`
@@ -1914,6 +2017,8 @@ Because the current executable is the trust anchor, the signed-update updater re
 
 Equal semantic versions are permitted when their bytes differ, allowing an authenticated release to repair a locally modified or corrupted binary. Lower semantic versions are rejected automatically.
 
+Rebuild and deploy the platform installer and updater together with the binary. The installer captures the prior service state before stopping. It verifies copies of managed files, including SQLite and any journal, WAL and shared-memory files, before replacement. If a backup fails, the original files stay in place and the installer attempts to restore prior service state. After replacement starts, recovery stops the candidate and restores the verified snapshot before restarting a previously active service. If recovery fails, the installer reports where it retained the backup. Protect these files as credentials. Inspect service state and logs before retrying. Power loss and forcible termination can still require manual recovery.
+
 Recovery is armed before stopping the gateway, including during log maintenance. The updater starts and checks the gateway only if it was running before maintenance (loaded on macOS). A failed update still returns an error after successful recovery. If the replacement attempted startup, rollback restores the previous SQLite files, including any journal, before starting the previous executable. A failed recovery reports where to find the retained backups. Check service state and logs before retrying.
 
 These handlers run in the updater process. Power loss or forcible process termination can still require manual recovery. Existing installations need the regenerated updater scripts. A binary-only update leaves the installed scripts unchanged.
@@ -1934,7 +2039,7 @@ The Linux updater:
 8. reads current and candidate `-version` metadata and rejects stable-SemVer downgrades
 9. stages and verifies the replacement, then stops the active gateway and verifies the executable and SQLite backups
 10. installs and re-hashes the final executable
-11. restarts a previously active service, waits for the Admin API, and requires a non-empty SQLite database
+11. restarts a previously active service, checks the running version at `/api/ready`, and requires a non-empty SQLite database
 12. restores the previous executable and database when installation or post-update health/database validation fails
 
 Inspect or disable the timer:

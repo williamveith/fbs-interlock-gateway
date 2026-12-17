@@ -154,36 +154,23 @@ func SafeOutput(cfg Config) bool {
 	return strings.EqualFold(cfg.Defaults.SafeStateOnError, "on")
 }
 
+// Validate checks all tools, including disabled ones.
 func Validate(cfg Config) error {
-	ApplyDefaults(&cfg)
-
-	seenPorts := map[int]string{}
-	for _, tool := range cfg.Tools {
-		if err := ValidateTool(tool); err != nil {
-			return err
-		}
-
-		if existing, ok := seenPorts[tool.Port]; ok {
-			return fmt.Errorf(
-				"duplicate port %d used by %s and %s",
-				tool.Port,
-				existing,
-				tool.InterlockName,
-			)
-		}
-
-		seenPorts[tool.Port] = tool.InterlockName
-	}
-
-	return validateTLSConfig(cfg, false)
+	return validateConfig(cfg, false)
 }
 
+// ValidateEnabledTools checks only enabled tools and their TLS requirements.
 func ValidateEnabledTools(cfg Config) error {
+	return validateConfig(cfg, true)
+}
+
+func validateConfig(cfg Config, enabledOnly bool) error {
 	ApplyDefaults(&cfg)
 
 	seenPorts := map[int]string{}
+	httpsRequired := false
 	for _, tool := range cfg.Tools {
-		if !tool.Enabled {
+		if enabledOnly && !tool.Enabled {
 			continue
 		}
 
@@ -192,8 +179,13 @@ func ValidateEnabledTools(cfg Config) error {
 		}
 
 		if existing, ok := seenPorts[tool.Port]; ok {
+			label := "port"
+			if enabledOnly {
+				label = "enabled port"
+			}
 			return fmt.Errorf(
-				"duplicate enabled port %d used by %s and %s",
+				"duplicate %s %d used by %s and %s",
+				label,
 				tool.Port,
 				existing,
 				tool.InterlockName,
@@ -201,9 +193,13 @@ func ValidateEnabledTools(cfg Config) error {
 		}
 
 		seenPorts[tool.Port] = tool.InterlockName
+		httpsRequired = httpsRequired || ToolProtocol(tool) == "https"
 	}
 
-	return validateTLSConfig(cfg, true)
+	if httpsRequired || cfg.Defaults.ShellyTLS.Configured() {
+		return validateTLSConfig(cfg.Defaults.ShellyTLS)
+	}
+	return nil
 }
 
 func ValidateTool(tool Tool) error {
@@ -263,36 +259,25 @@ func validateToolProtocol(tool Tool) error {
 	}
 }
 
-func validateTLSConfig(cfg Config, enabledOnly bool) error {
-	httpsRequired := false
+// Configured also covers partial configurations. The Shelly transport loads
+// TLS material at startup even when every current tool uses plain HTTP.
+func (c ShellyTLSConfig) Configured() bool {
+	return strings.TrimSpace(c.ServerCAFile) != "" ||
+		strings.TrimSpace(c.ClientCertFile) != "" ||
+		strings.TrimSpace(c.ClientKeyFile) != ""
+}
 
-	for _, tool := range cfg.Tools {
-		if enabledOnly && !tool.Enabled {
-			continue
-		}
-
-		if ToolProtocol(tool) == "https" {
-			httpsRequired = true
-			break
-		}
-	}
-
-	if !httpsRequired {
-		return nil
-	}
-
-	tlsConfig := cfg.Defaults.ShellyTLS
-
+func validateTLSConfig(tlsConfig ShellyTLSConfig) error {
 	if strings.TrimSpace(tlsConfig.ServerCAFile) == "" {
-		return errors.New("defaults.shelly_tls.server_ca_file is required when HTTPS is enabled")
+		return errors.New("defaults.shelly_tls.server_ca_file is required when HTTPS is enabled or TLS files are configured")
 	}
 
 	if strings.TrimSpace(tlsConfig.ClientCertFile) == "" {
-		return errors.New("defaults.shelly_tls.client_cert_file is required when HTTPS is enabled")
+		return errors.New("defaults.shelly_tls.client_cert_file is required when HTTPS is enabled or TLS files are configured")
 	}
 
 	if strings.TrimSpace(tlsConfig.ClientKeyFile) == "" {
-		return errors.New("defaults.shelly_tls.client_key_file is required when HTTPS is enabled")
+		return errors.New("defaults.shelly_tls.client_key_file is required when HTTPS is enabled or TLS files are configured")
 	}
 
 	return nil

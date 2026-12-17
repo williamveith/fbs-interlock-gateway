@@ -9,3 +9,5 @@ config.yaml.bak
 *.db-shm
 *.patch
 diff.txt
+*.log
+!sanitized-*.log

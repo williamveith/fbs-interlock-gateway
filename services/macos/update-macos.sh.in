@@ -9,7 +9,7 @@ SERVICE_USER="@MACOS_SERVICE_USER@"
 SERVICE_GROUP="@MACOS_SERVICE_GROUP@"
 LAUNCHD_LABEL="@MACOS_LAUNCHD_LABEL@"
 PLIST_PATH="/Library/LaunchDaemons/${LAUNCHD_LABEL}.plist"
-ADMIN_STATUS_URL="http://127.0.0.1:18090/api/status"
+ADMIN_STATUS_URL="http://127.0.0.1:18090/api/ready"
 
 REPO="williamveith/fbs-interlock-gateway"
 MAX_LOG_BYTES=10485760
@@ -91,11 +91,6 @@ sha256_file() {
   shasum -a 256 "$1" | awk '{print $1}' | lowercase
 }
 
-extract_version() {
-  "$1" -version 2>/dev/null |
-    sed -n 's/.* version=\([^ ]*\).*/\1/p'
-}
-
 stable_semver_key() {
   local value="$1"
 
@@ -148,25 +143,7 @@ stage_binary() {
   xattr -d com.apple.quarantine "$1" >/dev/null 2>&1 || true
 }
 
-wait_for_admin() {
-  local attempt=0
-
-  while [[ "$attempt" -lt 20 ]]; do
-    if curl \
-      --fail \
-      --silent \
-      --show-error \
-      --max-time 2 \
-      "$ADMIN_STATUS_URL" >/dev/null 2>&1; then
-      return 0
-    fi
-
-    attempt=$((attempt + 1))
-    sleep 1
-  done
-
-  return 1
-}
+# @READINESS@
 
 log_size() {
   if [[ -f "$1" ]]; then

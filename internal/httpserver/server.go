@@ -17,18 +17,34 @@ const (
 	forcedDrainTimeout = time.Second
 )
 
-// Run owns the server's listener, BaseContext and ConnState until shutdown
-// completes. Each listener drains concurrently with the other gateway servers.
-func Run(ctx context.Context, server *http.Server) error {
+// Bound owns a reserved listener. Close on startup failure or call Serve
+// once to transfer ownership to the HTTP server.
+type Bound struct {
+	server     *http.Server
+	listener   net.Listener
+	AfterServe func() error
+}
+
+func Bind(ctx context.Context, server *http.Server) (*Bound, error) {
 	var lc net.ListenConfig
 	listener, err := lc.Listen(ctx, "tcp", server.Addr)
 	if err != nil {
-		if errors.Is(err, context.Canceled) {
-			return nil
-		}
-		return err
+		return nil, err
 	}
-	return serve(ctx, server, listener, shutdownTimeout, forcedDrainTimeout)
+	return &Bound{server: server, listener: listener}, nil
+}
+
+func (b *Bound) Close() error { return b.listener.Close() }
+
+func (b *Bound) Serve(ctx context.Context) error {
+	err := serve(ctx, b.server, b.listener, shutdownTimeout, forcedDrainTimeout)
+	if b.AfterServe != nil {
+		err = errors.Join(err, b.AfterServe())
+	}
+	if err != nil {
+		return fmt.Errorf("HTTP %s: %w", b.server.Addr, err)
+	}
+	return nil
 }
 
 func serve(ctx context.Context, server *http.Server, listener net.Listener, grace, forcedDrain time.Duration) error {

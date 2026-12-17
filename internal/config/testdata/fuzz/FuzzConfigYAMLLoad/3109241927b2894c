@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("#a\n>#]\r\" ]\r]\r F\\F ]-^v[Fa ]\r FFa \r Fv")

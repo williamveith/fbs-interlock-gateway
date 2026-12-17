@@ -2,7 +2,7 @@
 # Appended to both Unix updaters at build time. Keep this compatible with Bash 3.2.
 # The platform template supplies service control, staging, hashing and cleanup.
 check_gateway() {
-  wait_for_admin && [[ -s "$DB_PATH" && "$(gateway_state)" == active ]]
+  wait_for_admin "$1" && [[ -s "$DB_PATH" && "$(gateway_state)" == active ]]
 }
 
 verify_hash() {
@@ -58,7 +58,7 @@ recover_gateway() {
     if [[ "$state" == inactive ]]; then
       start_gateway || return 1
     fi
-    check_gateway || return 1
+    check_gateway "" || return 1
   fi
 }
 
@@ -100,6 +100,10 @@ if [[ "$UPDATE_REQUIRED" == true ]]; then
     { echo "Staged binary verification failed." >&2; exit 1; }
 fi
 
+if [[ "$UPDATE_REQUIRED" == false ]]; then
+  CANDIDATE_VERSION="$(extract_version "$CURRENT_BIN")"
+fi
+: "${CANDIDATE_VERSION:?missing gateway version}"
 PRIOR_STATE="$(gateway_state)"
 RECOVERY_ARMED=true
 if [[ "$PRIOR_STATE" == active ]]; then
@@ -130,7 +134,7 @@ fi
 if [[ "$PRIOR_STATE" == active ]]; then
   START_ATTEMPTED=true
   start_gateway
-  check_gateway || { echo "Gateway failed startup or database validation." >&2; exit 1; }
+  check_gateway "$CANDIDATE_VERSION" || { echo "Gateway failed startup or database validation." >&2; exit 1; }
 fi
 
 RECOVERY_ARMED=false

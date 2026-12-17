@@ -2,7 +2,7 @@
 title: "FBS Interlock Gateway"
 subtitle: "Linux Installation and Operations Guide"
 author: "William Veith"
-date: "2026-09-04"
+date: "2026-12-16"
 lang: en-US
 ---
 
@@ -388,38 +388,34 @@ Run the normal production installer later to restore managed automatic updates.
 
 # Install the Gateway
 
-Open a terminal and move to the copied deployment directory:
+Moves to the deployment directory, makes the files executable, and runs the production installer.
+Enter the administrator password when prompted.
+
+## Production
 
 ```bash
-cd ~/Downloads/linux
-```
-
-Make the deployment files executable:
-
-```bash
+cd ~/Downloads/linux &&
 chmod +x \
   install.sh \
   install-dev.sh \
   uninstall.sh \
   update.sh \
-  fbs-interlock-gateway
-```
-
-Run the selected installer.
-
-Production:
-
-```bash
+  fbs-interlock-gateway &&
 sudo ./install.sh
 ```
 
-Development:
+## Development
 
 ```bash
+cd ~/Downloads/linux &&
+chmod +x \
+  install.sh \
+  install-dev.sh \
+  uninstall.sh \
+  update.sh \
+  fbs-interlock-gateway &&
 sudo ./install-dev.sh
 ```
-
-Enter the administrator password when prompted.
 
 > **Reinstallation behavior**
 >
@@ -481,7 +477,7 @@ The installer performs the following operations.
 - Applies `NoNewPrivileges=true`
 - Installs and enables the update service and hourly timer only in production mode
 - Starts or restarts the gateway after installation
-- Waits for the Admin API to respond before declaring installation successful
+- Checks that `/api/ready` reports the installed version after all enabled FBS ports bind
 - Verifies that `gateway.sqlite3` exists, is non-empty, and is readable and writable by the service account
 - Restores the previous application, systemd state, and database if post-install validation fails
 
@@ -492,6 +488,8 @@ The installer performs the following operations.
 - Sets the default outgoing policy to allow
 - Adds an inbound TCP rule restricted to the configured FBS source and gateway listener range
 - Applies the same UFW controls in production and development modes
+
+If installation fails, check the recovery message before retrying. An incomplete backup is never used for automatic restoration. If rollback fails, the installer prints the backup location. Restrict access to the retained files because they can contain private keys and device credentials.
 
 # Installed Layout
 
@@ -875,7 +873,7 @@ The updater:
 9. Verifies the staged replacement and stops the gateway only if it was active.
 10. Backs up the installed executable and, when present, the authoritative `/var/lib/fbs-interlock-gateway/gateway.sqlite3`.
 11. Installs and re-verifies the replacement executable.
-12. Restarts a previously active gateway and waits for the Admin API.
+12. Restarts a previously active gateway and checks the expected version at `/api/ready`.
 13. Verifies that the SQLite database still exists and is non-empty.
 14. Restores both the previous executable and previous SQLite database when replacement, startup, Admin health validation, or database validation fails.
 

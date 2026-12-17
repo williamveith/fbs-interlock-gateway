@@ -2,16 +2,16 @@
 # platform ACL, release-download and health dependencies are simulated.
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
-$template = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../services/windows/update.ps1.in')
-$start = $template.IndexOf("function Get-Sha256")
-$end = $template.IndexOf("function Invoke-Download")
+$template = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../../services/windows/update.ps1.in')
+$shared = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../../services/windows/maintenance.ps1.in')
+. ([scriptblock]::Create($shared))
 $helpers = $template.IndexOf("function Assert-GatewayReady")
 $entry = $template.IndexOf("Assert-Administrator", $helpers)
 $transaction = $template.IndexOf('$recoveryArmed = $false')
-if ($start -lt 0 -or $end -lt $start -or $entry -lt $helpers -or $transaction -lt $entry) {
+if ($helpers -lt 0 -or $entry -lt $helpers -or $transaction -lt $entry) {
     throw 'Could not locate updater functions'
 }
-$code = $template.Substring($start, $end - $start) + $template.Substring($helpers, $entry - $helpers)
+$code = $template.Substring($helpers, $entry - $helpers)
 $code += $template.Substring($transaction)
 $update = [scriptblock]::Create($code)
 
@@ -59,6 +59,8 @@ function Start-Gateway {
     }
 }
 function Wait-ForAdminApi {
+    param([string]$ExpectedVersion, [switch]$Recovery)
+    if ((IsCandidate) -and ($Recovery -or $ExpectedVersion -cne 'v1.0.0')) { return $false }
     return ($case -ne 'recovery' -and ($case -ne 'health' -or !(IsCandidate)))
 }
 function Test-DatabaseReady { return ($case -ne 'database' -or !(IsCandidate)) }

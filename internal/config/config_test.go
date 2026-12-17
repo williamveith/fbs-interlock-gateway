@@ -166,10 +166,14 @@ func TestValidateRejectsDuplicatePorts(t *testing.T) {
 		validTool("tool-a", 8081, true),
 		validTool("tool-b", 8081, true),
 	}}
+	// Report tool conflicts before missing TLS settings in either mode.
+	cfg.Tools[0].Protocol = "https"
 
-	err := Validate(cfg)
-	if err == nil || !strings.Contains(err.Error(), "duplicate port 8081") {
-		t.Fatalf("Validate() error = %v, want duplicate-port error", err)
+	if err := Validate(cfg); err == nil || err.Error() != "duplicate port 8081 used by tool-a and tool-b" {
+		t.Fatalf("Validate() returned unexpected error: %v", err)
+	}
+	if err := ValidateEnabledTools(cfg); err == nil || err.Error() != "duplicate enabled port 8081 used by tool-a and tool-b" {
+		t.Fatalf("ValidateEnabledTools() returned unexpected error: %v", err)
 	}
 }
 
@@ -266,6 +270,17 @@ func TestValidateRequiresCompleteTLSConfigForHTTPS(t *testing.T) {
 				)
 			}
 		})
+	}
+}
+
+// The transport loads configured TLS files even for a fleet using only HTTP.
+func TestPartialTLSWithoutHTTPS(t *testing.T) {
+	cfg := Config{Tools: []Tool{validTool("http-tool", 8081, true)}}
+	cfg.Defaults.ShellyTLS.ServerCAFile = "ca.pem"
+	for _, validate := range []func(Config) error{Validate, ValidateEnabledTools} {
+		if err := validate(cfg); err == nil || !strings.Contains(err.Error(), "client_cert_file is required") {
+			t.Fatalf("partial TLS configuration returned %v", err)
+		}
 	}
 }
 
