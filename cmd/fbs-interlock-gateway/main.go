@@ -159,7 +159,7 @@ func loadOrMigrate(store *configstore.Store, legacyConfigPath string) (config.Co
 		)
 	}
 	config.ApplyDefaults(&legacyCfg)
-	if err := config.Validate(legacyCfg); err != nil {
+	if err := gateway.ValidateForSave(legacyCfg); err != nil {
 		return config.Config{}, false, fmt.Errorf("legacy config %q is invalid: %w", legacyConfigPath, err)
 	}
 
@@ -289,7 +289,7 @@ func runConfigImport(args []string) error {
 		return fmt.Errorf("load import file %q: %w", *input, err)
 	}
 	config.ApplyDefaults(&cfg)
-	if err := config.Validate(cfg); err != nil {
+	if err := gateway.ValidateForSave(cfg); err != nil {
 		return fmt.Errorf("invalid import file %q: %w", *input, err)
 	}
 

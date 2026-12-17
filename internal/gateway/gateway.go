@@ -252,16 +252,25 @@ func (g *Gateway) EditConfig(ctx context.Context, expected string, edit func(con
 	return g.replaceConfigLocked(updated)
 }
 
+// ValidateForSave checks the same local TLS material that startup will load.
+// Run before opening a write transaction, including for HTTP-only fleets.
+func ValidateForSave(cfg config.Config) error {
+	if err := config.Validate(cfg); err != nil {
+		return fmt.Errorf("invalid config: %w", err)
+	}
+	if err := shelly.ValidateTLSConfig(cfg.Defaults.ShellyTLS); err != nil {
+		return fmt.Errorf("invalid Shelly TLS configuration: %w", err)
+	}
+	return nil
+}
+
 // Caller holds saveMu. A failed write leaves both values and revision intact.
 func (g *Gateway) replaceConfigLocked(newCfg config.Config) (string, error) {
 	config.ApplyDefaults(&newCfg)
 	newCfg = config.Clone(newCfg)
 
-	if err := config.Validate(newCfg); err != nil {
-		return "", fmt.Errorf("invalid config: %w", err)
-	}
-	if err := shelly.ValidateTLSConfig(newCfg.Defaults.ShellyTLS); err != nil {
-		return "", fmt.Errorf("invalid Shelly TLS configuration: %w", err)
+	if err := ValidateForSave(newCfg); err != nil {
+		return "", err
 	}
 	if g.persistence == nil {
 		return "", fmt.Errorf("failed to write config: no configuration persistence store configured")

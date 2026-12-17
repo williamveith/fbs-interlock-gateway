@@ -165,7 +165,7 @@ type switchIDInput struct {
 
 func (id *switchIDInput) UnmarshalJSON(data []byte) error {
 	n, err := strconv.Atoi(string(data))
-	if id.set || err != nil || n < 0 || int64(n) > 1<<53-1 {
+	if id.set || err != nil || n < 0 || int64(n) > config.MaxSwitchID {
 		return errors.New("switch_id must be supplied once as a nonnegative, browser-safe integer")
 	}
 	id.value, id.set = n, true

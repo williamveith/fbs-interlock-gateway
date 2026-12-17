@@ -7,12 +7,15 @@ import (
 	"testing"
 
 	"github.com/williamveith/fbs-interlock-gateway/internal/configstore"
+	"github.com/williamveith/fbs-interlock-gateway/internal/testutil"
 )
 
 func TestLoadOrMigrateImportsLegacyYAMLOnce(t *testing.T) {
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "gateway.sqlite3")
 	configPath := filepath.Join(dir, "config.yaml")
+
+	testutil.WriteTLSConfig(t, filepath.Join(dir, "tls"))
 
 	legacy := `bind: 127.0.0.1
 

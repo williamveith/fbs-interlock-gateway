@@ -1,10 +1,13 @@
 package config
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -13,6 +16,9 @@ import (
 const (
 	MinToolPort = 8081
 	MaxToolPort = 8981
+	// MaxSwitchID keeps imported channel numbers exact in the Admin editor.
+	MaxSwitchID  = 1<<53 - 1
+	maxYAMLBytes = 4 << 20
 )
 
 type Config struct {
@@ -76,7 +82,19 @@ func Load(path string) (Config, error) {
 		)
 	}
 
-	data, err := os.ReadFile(absoluteConfigPath)
+	info, err := os.Stat(absoluteConfigPath)
+	if err != nil {
+		return Config{}, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > maxYAMLBytes {
+		return Config{}, errors.New("expected a regular YAML file of at most 4 MiB")
+	}
+	f, err := os.Open(absoluteConfigPath)
+	if err != nil {
+		return Config{}, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxYAMLBytes+1))
 	if err != nil {
 		return Config{}, err
 	}
@@ -84,13 +102,68 @@ func Load(path string) (Config, error) {
 	return decodeConfig(data, filepath.Dir(absoluteConfigPath))
 }
 
+// Keep presence information at the YAML boundary. Decoding directly into
+// Tool would default a missing switch_id to zero and truncate fractional IDs.
+type yamlTool struct {
+	InterlockName string       `yaml:"interlock_name"`
+	IP            string       `yaml:"ip"`
+	Protocol      string       `yaml:"protocol"`
+	Port          yamlInteger  `yaml:"port"`
+	SwitchID      *yamlInteger `yaml:"switch_id"`
+	Username      *string      `yaml:"username"`
+	Password      *string      `yaml:"password"`
+	Enabled       bool         `yaml:"enabled"`
+}
+
+type yamlInteger int
+
+var errYAMLInteger = errors.New("invalid YAML: port and switch_id must be unquoted decimal integers without leading zeros")
+
+func (v *yamlInteger) UnmarshalYAML(node *yaml.Node) error {
+	n, err := strconv.Atoi(node.Value)
+	if node.Kind != yaml.ScalarNode || node.ShortTag() != "!!int" || err != nil || strconv.Itoa(n) != node.Value {
+		return errYAMLInteger
+	}
+	*v = yamlInteger(n)
+	return nil
+}
+
 // decodeConfig parses YAML and resolves TLS paths relative to an
 // absolute configuration directory without performing filesystem I/O.
 func decodeConfig(data []byte, configDir string) (Config, error) {
-	var cfg Config
-
-	if err := yaml.Unmarshal(data, &cfg); err != nil {
-		return cfg, err
+	if len(data) > maxYAMLBytes {
+		return Config{}, errors.New("YAML configuration exceeds 4 MiB")
+	}
+	var input struct {
+		Bind     string      `yaml:"bind"`
+		Defaults Defaults    `yaml:"defaults"`
+		Tools    []*yamlTool `yaml:"tools"`
+	}
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&input); err != nil {
+		if errors.Is(err, errYAMLInteger) {
+			return Config{}, errYAMLInteger
+		}
+		// Decoder errors can include fragments of credential values.
+		return Config{}, errors.New("invalid YAML configuration: check syntax, field names, types and duplicate keys")
+	}
+	if err := decoder.Decode(new(yaml.Node)); err != io.EOF {
+		return Config{}, errors.New("expected exactly one YAML configuration document")
+	}
+	if input.Tools == nil {
+		return Config{}, errors.New("invalid configuration: tools must be a list (use [] for none)")
+	}
+	cfg := Config{Bind: input.Bind, Defaults: input.Defaults, Tools: make([]Tool, len(input.Tools))}
+	for i, tool := range input.Tools {
+		if tool == nil || tool.SwitchID == nil || *tool.SwitchID < 0 || int64(*tool.SwitchID) > MaxSwitchID {
+			return Config{}, fmt.Errorf("invalid configuration: tools[%d] requires an explicit nonnegative, browser-safe switch_id", i)
+		}
+		cfg.Tools[i] = Tool{
+			InterlockName: tool.InterlockName, IP: tool.IP, Protocol: tool.Protocol,
+			Port: int(tool.Port), SwitchID: int(*tool.SwitchID),
+			Username: tool.Username, Password: tool.Password, Enabled: tool.Enabled,
+		}
 	}
 
 	cfg.Defaults.ShellyTLS.ServerCAFile = resolveRelativePath(

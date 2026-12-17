@@ -91,6 +91,48 @@ func TestLoadResolvesTLSPathsRelativeToConfigFile(t *testing.T) {
 	}
 }
 
+func TestStrictYAML(t *testing.T) {
+	const prefix = "tools: [{interlock_name: A, ip: device.test, port: 8081, switch_id: "
+	for _, input := range []string{
+		"", "{}", "tools:", "tools: null", "tools: [null]", "tools: {}",
+		"tools: []\ntools: []", "tools: []\n---\n", "tools: []\n---\ntools: []",
+		"tools: []\n---\n[", "tools: []\nextra: true",
+		"tools: []\ndefaults: {timeot_ms: 1}",
+		"tools: []\ndefaults: {shelly_tls: {server_ca: x}}",
+		"tools: [{interlock_name: A, ip: device.test, port: 8081}]",
+		"tools: [{interlock_name: A, ip: device.test, port: 8081.5, switch_id: 0}]",
+		prefix + "0, enabld: true}]", prefix + "1, switch_id: 0}]",
+		prefix + "null}]", prefix + "-1}]", prefix + "0.5}]", prefix + "1e2}]",
+		prefix + "'0'}]", prefix + "9007199254740992}]",
+	} {
+		if _, err := decodeConfig([]byte(input), ""); err == nil {
+			t.Errorf("accepted %q", input)
+		}
+	}
+	if cfg, err := decodeConfig([]byte("tools: []\n"), ""); err != nil || cfg.Tools == nil || len(cfg.Tools) != 0 {
+		t.Fatalf("explicit empty list: %v", err)
+	}
+	cfg, err := decodeConfig([]byte(prefix+"0}]"), "")
+	if err != nil || len(cfg.Tools) != 1 || cfg.Tools[0].SwitchID != 0 {
+		t.Fatalf("explicit channel zero: %v", err)
+	}
+}
+
+func TestYAMLInputLimitAndErrorRedaction(t *testing.T) {
+	data := []byte("tools: []\n#" + strings.Repeat(" ", maxYAMLBytes))
+	if _, err := decodeConfig(data, ""); err == nil {
+		t.Fatal("oversized configuration accepted")
+	}
+	if _, err := decodeConfig(data[:maxYAMLBytes], ""); err != nil {
+		t.Fatalf("configuration at limit: %v", err)
+	}
+	// YAML type errors can contain an excerpt of a misplaced credential.
+	_, err := decodeConfig([]byte("tools: [{enabled: SECRET}]"), "")
+	if err == nil || strings.Contains(err.Error(), "SECRET") {
+		t.Fatal("expected a redacted type error")
+	}
+}
+
 func TestLoadPreservesAbsoluteAndBlankTLSPaths(t *testing.T) {
 	tempDir := t.TempDir()
 	configPath := filepath.Join(tempDir, "config.yaml")

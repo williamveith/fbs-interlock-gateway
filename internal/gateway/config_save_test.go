@@ -12,6 +12,7 @@ import (
 	"github.com/williamveith/fbs-interlock-gateway/internal/admin"
 	"github.com/williamveith/fbs-interlock-gateway/internal/config"
 	"github.com/williamveith/fbs-interlock-gateway/internal/configstore"
+	"github.com/williamveith/fbs-interlock-gateway/internal/testutil"
 )
 
 type saveFunc func(config.Config) error
@@ -168,11 +169,11 @@ func TestFailedEditKeepsRevision(t *testing.T) {
 }
 
 func TestValidateTLSBeforePersistence(t *testing.T) {
-	valid := gatewayTestTLSConfig(t)
+	valid := testutil.WriteTLSConfig(t, t.TempDir())
 	saves := 0
 	g := NewWithStore(testConfig("off"), saveFunc(func(config.Config) error { saves++; return nil }), "")
 	_, before := g.EditorSnapshot()
-	badKey := gatewayTestTLSConfig(t).ClientKeyFile
+	badKey := testutil.WriteTLSConfig(t, t.TempDir()).ClientKeyFile
 	for _, change := range []func(*config.ShellyTLSConfig){
 		func(c *config.ShellyTLSConfig) { c.ServerCAFile = "" },
 		func(c *config.ShellyTLSConfig) { c.ClientKeyFile = badKey },

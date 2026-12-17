@@ -301,7 +301,7 @@ func (c *Client) getStatusOnceWithPriority(
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		err := responseHTTPError("status", resp)
-		c.handleHTTPError(tool, err)
+		c.handleHTTPError(tool, order.priority, err)
 		return status, err
 	}
 
@@ -446,7 +446,7 @@ func (c *Client) set(ctx context.Context, tool config.Tool, on bool, order *requ
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		err := responseHTTPError("set", resp)
-		c.handleHTTPError(tool, err)
+		c.handleHTTPError(tool, order.priority, err)
 		return err
 	}
 
@@ -499,8 +499,10 @@ func (c *Client) Reboot(ctx context.Context, tool config.Tool) error {
 	return nil
 }
 
-func (c *Client) handleHTTPError(tool config.Tool, err error) {
-	if !RequiresReboot(err) {
+func (c *Client) handleHTTPError(tool config.Tool, priority requestPriority, err error) {
+	// Only production requests may initiate recovery. Diagnostics must
+	// neither reboot a device nor consume its recovery cooldown.
+	if priority != requestPriorityFBS || !RequiresReboot(err) {
 		return
 	}
 
