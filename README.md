@@ -12,7 +12,7 @@ lang: en-US
 
 > **Safety and security boundary**
 >
-> The gateway controls software access signals. Hardware interlocks and fail-safe circuitry remain authoritative. Production listener ports must remain restricted to the authorized FBS source, the Admin UI should remain bound to loopback, and generated credentials, certificates, private keys, and production mappings must remain outside version control.
+> The gateway controls software access signals. Hardware interlocks and fail-safe circuitry remain authoritative. Restrict production listener ports to the authorized FBS source. The Admin UI listens only on loopback. Keep credentials, certificates, private keys and production mappings out of version control.
 
 # Table of Contents
 - [Project Overview](#project-overview)
@@ -22,12 +22,6 @@ lang: en-US
   - [Platform Firewall Behavior](#platform-firewall-behavior)
   - [Release and Update Trust](#release-and-update-trust)
 - [System Architecture](#system-architecture)
-- [High-Availability Swarm Deployment](#high-availability-swarm-deployment)
-  - [Repository Responsibility Split](#repository-responsibility-split)
-  - [Swarm Runtime Model](#swarm-runtime-model)
-  - [Persistent-State and Recovery Model](#persistent-state-and-recovery-model)
-  - [Container Publication and Supply-Chain Relationship](#container-publication-and-supply-chain-relationship)
-  - [Choosing a Deployment Model](#choosing-a-deployment-model)
 - [Interlock Hardware](#interlock-hardware)
 - [Repository Layout](#repository-layout)
 - [FBS-Facing Behavior](#fbs-facing-behavior)
@@ -43,7 +37,7 @@ lang: en-US
   - [Passive Status Model](#passive-status-model)
   - [FBS-Priority Scheduling](#fbs-priority-scheduling)
   - [Admin Server Protections](#admin-server-protections)
-  - [Admin Address Flag](#admin-address-flag)
+  - [Admin listener](#admin-listener)
   - [Remote Access with an SSH Tunnel](#remote-access-with-an-ssh-tunnel)
 - [Admin API](#admin-api)
   - [GET /api/config](#get-apiconfig)
@@ -51,12 +45,14 @@ lang: en-US
   - [GET /api/ready](#get-apiready)
   - [GET /api/status](#get-apistatus)
   - [GET /api/status?refresh=1](#get-apistatusrefresh1)
+  - [POST /api/logs/export](#post-apilogsexport)
   - [POST /api/restart](#post-apirestart)
 - [Configuration storage](#configuration-storage)
   - [Storage model](#storage-model)
   - [First-run migration](#first-run-migration)
   - [Admin changes](#admin-changes)
   - [Import and export](#import-and-export)
+  - [YAML import rules](#yaml-import-rules)
   - [Installed paths](#installed-paths)
     - [Linux](#linux)
     - [Windows](#windows)
@@ -88,15 +84,26 @@ lang: en-US
   - [Windows Templates](#windows-templates)
   - [macOS Templates](#macos-templates)
 - [Automatic Updates and Log Maintenance](#automatic-updates-and-log-maintenance)
+  - [Linux](#linux-3)
+  - [Windows](#windows-2)
+  - [macOS](#macos-1)
 - [Continuous Integration](#continuous-integration)
 - [Release Workflow](#release-workflow)
+  - [Preflight](#preflight)
+  - [Trusted build and provenance](#trusted-build-and-provenance)
+  - [Verify, authorize, sign, and publish](#verify-authorize-sign-and-publish)
 - [Branch and Pull-Request Workflow](#branch-and-pull-request-workflow)
 - [Local Testing](#local-testing)
 - [Runtime Behavior](#runtime-behavior)
   - [Port Ownership Warning](#port-ownership-warning)
   - [Configuration Reload Behavior](#configuration-reload-behavior)
 - [Logging](#logging)
+  - [Portable log archive](#portable-log-archive)
+  - [FBS request events](#fbs-request-events)
+  - [Process health](#process-health)
+  - [Shelly diagnostics](#shelly-diagnostics)
 - [Repository Safety](#repository-safety)
+- [License](#license)
 
 <div class="page-break"></div>
 
@@ -119,22 +126,6 @@ FBS server
 
 The repository covers the complete interlock system boundary: application behavior, device communication, security, service supervision, deployment, maintenance, physical wiring, enclosure labeling, and auditable device identity.
 
-For installations that require Docker Swarm scheduling, node failover, replicated SQLite recovery, and containerized multi-node deployment, the gateway is also consumed by the separate [`fbs-interlock-gateway-cluster`](https://github.com/williamveith/fbs-interlock-gateway-cluster) repository.
-
-The two repositories have intentionally different responsibilities:
-
-```text
-fbs-interlock-gateway
-    -> owns the gateway application and official release binaries
-
-fbs-interlock-gateway-cluster
-    -> consumes a pinned official gateway release
-    -> packages it for Docker Swarm
-    -> adds Litestream/R2 persistence and cluster failover infrastructure
-```
-
-The Swarm repository is not a fork of the gateway application. Gateway behavior, protocol handling, Shelly communication, configuration storage, Admin behavior, and application-level security remain authoritative in this repository.
-
 ## Documentation Set
 
 | Document | Scope |
@@ -145,13 +136,12 @@ The Swarm repository is not a fork of the gateway application. Gateway behavior,
 | [Shelly Interlock Hardware Guide](<docs/hardware/Shelly Interlock Hardware Guide.md>) | Junction-box materials, per-assembly bills of materials, wiring configurations, label artwork, QR device identity, fabrication, verification, and maintenance |
 | [Production Performance and Validation Report](<docs/validation/Production Performance and Validation Report.md>) | Production request completion, operational success, latency, fault tolerance, restart behavior, and process-health telemetry, with supporting sanitized logs and analysis methodology |
 | [Security Policy](SECURITY.md) | Supported versions, private vulnerability reporting, operational-safety limits, secret handling, coordinated disclosure, and safe-harbor expectations |
-| [`fbs-interlock-gateway-cluster`](https://github.com/williamveith/fbs-interlock-gateway-cluster) | Docker Swarm high-availability deployment, container image assembly, Litestream/Cloudflare R2 persistence, Swarm secrets, physical-node networking, uplink failover, container publication, and cluster recovery operations |
 
-Use this README for gateway application behavior and architecture, including the authoritative SQLite configuration-storage model. Use the platform guides for standalone host installation and operations, the hardware guide for physical interlock construction and audit documentation, and the Swarm repository for multi-node container deployment, failover, replicated recovery, and cluster operations.
+Use this README for gateway application behavior and architecture, including the authoritative SQLite configuration-storage model. Use the platform guides for standalone host installation and operations, the hardware guide for physical interlock construction, and audit documentation.
 
 # Capabilities
 
-- one FBS-facing listener port per configured tool
+- one FBS-facing listener port per enabled tool
 - strict FBS request contract accepting only exact `GET /status`, `GET /on`, and `GET /off` requests with no query string
 - rejection of unsupported FBS methods, query strings, and non-exact paths before any Shelly operation
 - Shelly Gen2/Gen3 RPC over per-tool `http` or `https`
@@ -162,12 +152,12 @@ Use this README for gateway application behavior and architecture, including the
 - version-controlled Shelly interlock wiring diagrams, junction-box label artwork, per-assembly bills of materials, hardware build documentation, and QR-encoded device identity records for rapid auditing
 - shared HTTP connection reuse, TLS session caching, and per-device RPC serialization
 - FBS-priority device scheduling that defers or cancels lower-priority Admin probes
-- transient status retry for bounded timeout/connection failures and controlled recovery for persistent Shelly HTTP `423` and `429` responses
+- one retry for transient status failures and cooldown-limited reboot recovery for FBS operations that receive HTTP `423` or repeated `429` responses
 - request-phase diagnostics for DNS, TCP, TLS, response-header, and response-body failures
-- an embedded Admin UI bound to localhost by default
+- an embedded Admin UI and API at `http://127.0.0.1:18090`
 - a shared status store passively updated by normal FBS traffic
 - cache-only Admin UI polling that does not contact Shelly devices
-- explicit on-demand fleet refresh with up to 32 concurrent workers
+- diagnostic fleet refresh on page load or request, with up to 32 workers and no reboot authority
 - incremental fleet-refresh publishing that preserves completed partial results
 - revision-protected status merging so delayed results cannot overwrite newer evidence
 - distinct observed, acknowledged, fallback, and older cached outputs
@@ -175,7 +165,7 @@ Use this README for gateway application behavior and architecture, including the
 - password masking and preservation in the Admin API
 - an authoritative local SQLite configuration store in `gateway.sqlite3`
 - one-time migration from legacy `config.yaml`, followed by generated YAML rollback/compatibility mirrors with `.bak` preservation
-- transactional configuration replacement with schema constraints and database integrity checks
+- consistent SQLite reads and transactional replacement with schema constraints and local TLS validation
 - `config export` and `config import` commands, including redacted YAML export for review
 - deep-cloned configuration snapshots that prevent unintended shared-state mutation
 - Linux AMD64 and ARM64 deployment packages with runtime TLS files and rendered PDF guides
@@ -193,7 +183,6 @@ Use this README for gateway application behavior and architecture, including the
 - GPG-signed annotated release tags
 - immutable GitHub Releases with release/asset attestation verification
 - a unified `make verify` validation gate
-- a separately maintained Docker Swarm deployment repository that consumes official gateway releases without duplicating the gateway application source
 
 # Safety and Security Model
 
@@ -216,7 +205,7 @@ Important operational rules:
 - `defaults.safe_state_on_error` controls the state reported by software when a device cannot be reached. It does not prove the physical relay state.
 - A successful `Switch.Set` result updates the Admin status cache to the requested state, but only a later `Switch.GetStatus` independently verifies the device output.
 - Production gateway listener ports should be reachable only from the authorized FBS source.
-- The Admin UI should remain bound to a loopback address unless remote access is intentionally secured.
+- The Admin UI has no login prompt. Restrict access to the host and use an [SSH tunnel](#remote-access-with-an-ssh-tunnel) for remote administration.
 - Shelly credentials are stored locally in the authoritative `gateway.sqlite3` database and can also appear in generated YAML rollback/compatibility mirrors and non-redacted exports. Protect all of these as sensitive configuration.
 - Gateway TLS private keys and private CA material must remain outside version control.
 - Deployment packages contain only the gateway runtime trust certificate, gateway client certificate, and gateway client private key. CA private keys, CSRs, `client-ca.crt`, and per-device Shelly private keys remain on the certificate-management machine.
@@ -240,7 +229,7 @@ FBS_SOURCE_IP = <authorized-fbs-source>
 FBS_PORT_RANGE = 8081:8981
 ```
 
-Review them before building a production deployment. Keep the Admin UI on `127.0.0.1`; the generated listener-range rules are not a replacement for Admin authentication or remote-access controls.
+Review both values before building a deployment and verify the effective firewall rules after installation. The FBS listeners rely on source restrictions for access control. Shelly Digest and mutual TLS protect the separate gateway-to-device connection.
 
 ## Release and Update Trust
 
@@ -295,192 +284,6 @@ The repository's [Security Policy](SECURITY.md) defines vulnerability-reporting,
 ![App Screenshot](/docs/images/System%20Architecture.jpg)
 
 Normal FBS traffic updates only the affected tool row in the shared status store. The browser reads that in-memory snapshot every three seconds without contacting any Shelly. The **Refresh Status** action explicitly runs a fleet-wide `Switch.GetStatus` scan with up to 32 workers and publishes each completed result immediately. FBS requests have priority over Admin probes for the same device.
-
-# High-Availability Swarm Deployment
-
-High-availability deployment is maintained separately in:
-
-[`williamveith/fbs-interlock-gateway-cluster`](https://github.com/williamveith/fbs-interlock-gateway-cluster)
-
-That repository provides the cluster and container infrastructure around this gateway. It deliberately consumes an official gateway release rather than copying or importing the application implementation.
-
-The dependency direction is:
-
-```text
-fbs-interlock-gateway
-    |
-    | official release binary
-    v
-fbs-interlock-gateway-cluster
-    |
-    +-> Docker image
-    +-> Docker Swarm service
-    +-> Litestream
-    +-> Cloudflare R2
-    +-> Docker Secrets
-    +-> physical-node networking
-    +-> uplink/failover controller
-```
-
-This separation keeps the gateway application independently installable on Linux, Windows, and macOS while allowing the production Linux deployment to use a dedicated Swarm architecture without coupling cluster-specific code to the application.
-
-## Repository Responsibility Split
-
-| Responsibility | `fbs-interlock-gateway` | `fbs-interlock-gateway-cluster` |
-| --- | --- | --- |
-| FBS listener behavior | Authoritative | Consumes |
-| `/status`, `/on`, `/off` handling | Authoritative | Consumes |
-| Shelly HTTP/HTTPS RPC | Authoritative | Consumes |
-| Digest Authentication | Authoritative | Consumes |
-| Shelly mutual TLS | Authoritative | Consumes runtime TLS material |
-| Admin UI/API | Authoritative | Runs the packaged gateway |
-| SQLite schema and migrations | Authoritative | Persists/replicates the database |
-| Gateway release binaries | Builds and publishes | Pins and consumes |
-| Standalone platform installers | Authoritative | Not responsible |
-| Docker image assembly | Not responsible | Authoritative |
-| Docker Swarm service | Not responsible | Authoritative |
-| Litestream configuration | Not responsible | Authoritative |
-| Cloudflare R2 replication/recovery | Not responsible | Authoritative |
-| Swarm Docker Secrets | Not responsible | Authoritative |
-| Physical-node private networking | Not responsible | Authoritative |
-| Shared uplink/failover control | Not responsible | Authoritative |
-| Container registry publication | Not responsible | Authoritative |
-
-Application changes belong here first. Cluster-specific deployment changes belong in the Swarm repository.
-
-## Swarm Runtime Model
-
-The Swarm deployment is designed around one active gateway task rather than active-active gateway application replicas.
-
-Conceptually:
-
-```text
-                         Docker Swarm
-                +-------------------------+
-FBS ----------> | active gateway task     |
-                |                         |
-                | swarm entrypoint        |
-                |       |                 |
-                |       v                 |
-                |   Litestream            |
-                |       |                 |
-                |       v                 |
-                | fbs-interlock-gateway   |
-                +-----------|-------------+
-                            |
-                            +------> Shelly interlocks
-                            |
-                            v
-                  local gateway SQLite DB
-                            |
-                            v
-                       Litestream
-                            |
-                            v
-                      Cloudflare R2
-```
-
-Docker Swarm owns service scheduling and task replacement. The gateway executable itself remains unaware of Swarm and continues to operate against its normal configuration/database paths.
-
-The Swarm repository also contains host-level tooling for the physical Linux nodes, including private Swarm networking and coordinated external-uplink failover. Those mechanisms are deployment infrastructure and are intentionally kept outside this application repository.
-
-## Persistent-State and Recovery Model
-
-The gateway's SQLite database remains the authoritative application configuration store. The Swarm deployment does **not** turn SQLite into a shared network database and does not place the active database on NFS or SMB.
-
-Instead:
-
-```text
-gateway
-   |
-   v
-node-local SQLite database
-   |
-   v
-Litestream replication
-   |
-   v
-Cloudflare R2
-```
-
-If Swarm moves the gateway task to an eligible node whose local data volume does not contain the database, Litestream can restore the replicated database before normal gateway operation according to the Swarm repository's current configuration.
-
-This preserves the standalone gateway's local-SQLite model while adding an external recovery path suitable for node replacement and failover.
-
-The Swarm repository owns the exact:
-
-- Docker volume configuration
-- Litestream database path and restore behavior
-- R2 bucket/path/endpoint settings
-- Swarm secret names and mounts
-- service replica count
-- restart/update/rollback policy
-- published ports
-- node eligibility and host-network configuration
-
-Do not duplicate those live values in this README; consult the Swarm repository for the current deployment definition.
-
-## Container Publication and Supply-Chain Relationship
-
-The Swarm release process consumes a pinned official release from this repository.
-
-Conceptually:
-
-```text
-gateway source
-    |
-    v
-validated gateway release
-    |
-    v
-signed / immutable gateway publication
-    |
-    v
-Swarm image build pins that release
-    |
-    v
-multi-platform Linux OCI image
-    |
-    +-> Docker Hub
-    |
-    +-> GitHub Container Registry
-```
-
-The Swarm build verifies the selected gateway release asset before including it in the container. The resulting container release has its own image provenance, SBOM, signed Git release metadata, and registry identity.
-
-Docker Hub and GitHub Container Registry publication are cluster-release concerns. The standalone gateway continues to publish native application release binaries for its supported operating systems.
-
-A gateway update therefore follows this trust boundary:
-
-```text
-1. change and validate fbs-interlock-gateway
-2. publish a new official gateway release
-3. update the pinned gateway dependency in fbs-interlock-gateway-cluster
-4. validate the Swarm/container integration
-5. publish a new Swarm release
-```
-
-A published Swarm release should remain tied to the gateway release it was built from rather than silently replacing the embedded gateway under an existing cluster release.
-
-## Choosing a Deployment Model
-
-Use the standalone deployment documented in this repository when:
-
-- the gateway runs directly under the host operating system
-- platform-native service supervision is desired
-- the Linux, Windows, or macOS installers/updaters are being used
-- Docker Swarm failover is not required
-
-Use `fbs-interlock-gateway-cluster` when:
-
-- the production gateway should run as a Linux container
-- Docker Swarm should reschedule the gateway after a node failure
-- the SQLite database should be replicated to Cloudflare R2
-- an empty replacement node should be able to recover gateway state
-- physical-node private networking and shared-uplink failover are required
-- container SBOM/provenance and multi-registry publication are part of the deployment model
-
-The application protocol and configuration semantics are the same gateway in either model. The difference is the deployment, persistence, and failover layer around it.
 
 # Interlock Hardware
 
@@ -560,6 +363,9 @@ internal/status/
   testdata/fuzz/
     regression inputs for status revision ordering fuzz tests
 
+internal/testutil/
+  temporary CA and client identity fixtures shared by CLI and gateway tests
+
 internal/updateauth/
   embedded Ed25519 update-trust public key, signed-checksum verifier,
   CLI command implementation, and security-focused tests
@@ -578,6 +384,8 @@ scripts/validation/
   sanitize_gateway_log.py
     pseudonymizes legacy and structured application log exports for
     publication while preserving performance and diagnostic measurements
+  update_fuzz_report.py
+    updates the validation report from the recorded fuzzing run
 
 services/
   install-recovery.bash.in
@@ -622,7 +430,7 @@ docs/
     Production Performance and Validation Report.md
       production performance evaluation, validation results, and methodology
     logs/
-      sanitized production log exports supporting the validation report
+      sanitized production log exports and the recorded fuzzing run
 
 .github/dependabot.yml
   weekly Go-module and GitHub Actions dependency maintenance
@@ -653,10 +461,7 @@ corpora are maintained alongside their respective packages under `cmd/` and
 `internal/`. End-to-end and deployment recovery tests are maintained separately
 under `scripts/tests/`.
 
-The generated `pki/` and `build/` directories, local `config.yaml` and
-`config.yaml.bak` files, SQLite journal and shared-memory files, local patches,
-diff output, and editor-specific files are intentionally excluded from version
-control.
+Keep generated keys, binaries, local configurations, databases, sidecars and exports out of version control. Check [Repository Safety](#repository-safety) before staging changes.
 
 Runtime TLS files are copied directly from the private `pki/` source tree into
 generated deployment directories. There is no repository-root runtime `tls/`
@@ -735,7 +540,9 @@ Responses for accepted FBS operations remain intentionally simple for compatibil
 
 `State: 0` means the reported interlock output is off.
 
-A successful `/status`, `/on`, or `/off` operation updates the corresponding Admin status row. A failed Shelly operation records `connected: false`, the configured safe output, and the error before returning the safe state to FBS.
+**HTTP 200 and `Success: 1` can also accompany a fallback.** If a device operation fails, FBS receives the configured software fallback. The gateway sends no additional relay command to force that state. Use `FBS_OUT` and the Admin row to distinguish an observation, an acknowledgment and a fallback.
+
+A request that never acquires the device slot leaves the Admin row unchanged. Requests waiting for a busy device share the per-attempt timeout. There is no fixed limit on the number of waiting FBS requests. For admitted operations, the status store accepts results in device execution order and discards superseded results.
 
 # Gateway-to-Shelly Communication
 
@@ -764,9 +571,7 @@ For HTTPS tools, the gateway:
 - requires TLS 1.2 or newer
 - reuses idle HTTP connections and caches TLS sessions where supported
 
-When a username and password are configured, the gateway also uses HTTP Digest Authentication. Mutual TLS and Digest Authentication can be enabled together.
-
-When credentials are blank or `null`, the gateway performs the RPC without a Digest Authorization header.
+A configured password enables HTTP Digest Authentication. If the username is blank, the client uses `admin`. With no password the gateway sends no Digest credentials. HTTPS and Digest can be used together.
 
 ## Connection, Authentication, Priority, and Recovery Behavior
 
@@ -797,14 +602,16 @@ Additional behavior:
 - deprecated `net.Error.Temporary()` classification is not used
 - certificate validation errors, caller cancellation/deadline completion, and Admin deferrals are not retried
 - HTTP `429 Too Many Requests` triggers a two-second wait and one retry if the attempt still has time remaining
-- a persistent HTTP `429` or an HTTP `423 Locked` schedules one controlled `Shelly.Reboot` request
+- only an FBS status or command request can schedule `Shelly.Reboot` after a persistent HTTP `429` or an HTTP `423 Locked`
+- Admin probes report these failures without scheduling recovery or consuming the device cooldown
 - reboot recovery uses a 500-millisecond device reboot delay, suppresses duplicate in-flight attempts, and enforces a five-minute per-device cooldown
+- a scheduled reboot runs asynchronously and can still be sent after a newer successful status read
 - response and error bodies are bounded to 4 KiB
 - network failures identify the observed phase such as DNS lookup, TCP connect, TLS handshake, response headers, or response body, and report whether the connection was reused or the TLS session resumed
 
 # Shelly Authentication Helper
 
-The repository includes:
+Use this helper only on an authorized provisioning network. It changes device authentication over HTTP. Choose a unique 32-character password using ASCII letters and digits to meet the gateway database requirements.
 
 ```text
 scripts/set-shelly-auth.sh
@@ -831,7 +638,7 @@ The helper:
 4. calls `Shelly.SetAuth`
 5. verifies authenticated access with `Switch.GetStatus`
 
-The runtime client caches the resulting Digest challenge state per device, reducing repeated unauthenticated challenge round trips.
+Save the same password in the gateway configuration. The helper only updates the device. The gateway builds its own Digest session when it contacts the device.
 
 # Shelly Mutual TLS
 
@@ -907,22 +714,15 @@ Install the generated `shelly-server.crt`, `shelly-server.key`, and `pki/ca/clie
 
 # Admin UI
 
-The Admin UI is embedded in the Go executable with Go's `embed` package.
-
-Default address:
-
-```text
-http://127.0.0.1:18090
-```
-
-No separate runtime `web/` directory is required.
+The Go executable embeds the Admin UI and serves it at <http://127.0.0.1:18090>. No separate web directory is required.
 
 The interface provides:
 
 - a status table for all configured tools
 - connected, disconnected, output, error, and protocol states
 - one explicit fleet refresh when the page initially loads
-- a **Refresh Status** button for on-demand fleet verification
+- a **Refresh Status** button for diagnostic reads of enabled devices
+- a certificate table populated from observed TLS sessions and an **Export Logs** button
 - cache-only status polling every three seconds
 - passive row updates from normal FBS `/status`, `/on`, and `/off` traffic
 - paused cache polling while the page is hidden
@@ -1005,7 +805,7 @@ The Admin server includes:
 - explicit HTTP method handling
 - strict single-object JSON decoding
 - rejection of unknown JSON fields
-- a request body size limit
+- a 1 MiB request body limit for configuration saves
 - read, write, idle, header, and shutdown timeouts
 - a two-minute explicit-refresh timeout
 - at most 32 concurrent device-status requests during a fleet refresh
@@ -1014,46 +814,26 @@ The Admin server includes:
 - FBS-priority preemption of Admin device probes
 - revision-protected merging of refresh results into the shared store
 - no-store headers for API responses
-- same-origin checks for state-changing requests
+- validation of the HTTP `Host` header and any supplied `Origin` on state-changing requests
 - rejection of cross-site state-changing requests
 - `Content-Security-Policy`
 - `X-Content-Type-Options: nosniff`
 - `X-Frame-Options: DENY`
 - restrictive referrer and permissions policies
 
-Keep the Admin UI on loopback whenever possible.
+## Admin listener
 
-## Admin Address Flag
-
-Set an explicit address:
-
-```bash
-./fbs-interlock-gateway \
-  -config config.yaml \
-  -db gateway.sqlite3 \
-  -admin 127.0.0.1:18090
-```
-
-Disable the Admin UI:
-
-```bash
-./fbs-interlock-gateway \
-  -config config.yaml \
-  -db gateway.sqlite3 \
-  -admin ""
-```
+The gateway always reserves `127.0.0.1:18090` before serving traffic. The executable has no option to change or disable the Admin listener. Requests must use `127.0.0.1:18090` or `localhost:18090` as the HTTP `Host`. Keep port 18090 free even when all tools are disabled.
 
 ## Remote Access with an SSH Tunnel
 
+From a trusted workstation, replace `operator@gateway.example.org` with an authorized SSH account and host. Keep the local port at 18090 so the browser sends an accepted `Host` header.
+
 ```bash
-ssh -L 18090:127.0.0.1:18090 fbs-gateway@<gateway-host>
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18090:127.0.0.1:18090 operator@gateway.example.org
 ```
 
-Then open:
-
-```text
-http://127.0.0.1:18090
-```
+Open <http://127.0.0.1:18090> while the tunnel is active.
 
 # Admin API
 
@@ -1063,12 +843,13 @@ PUT  /api/config
 GET  /api/ready
 GET  /api/status
 GET  /api/status?refresh=1
+POST /api/logs/export
 POST /api/restart
 ```
 
 ## `GET /api/config`
 
-Returns the latest saved configuration without returning stored passwords. Until restart, this may differ from the configuration used by the running gateway. The response includes normalized per-tool protocols and the gateway `defaults.shelly_tls` paths.
+Returns the latest configuration known to this gateway process, with stored passwords omitted. Until restart, this may differ from the configuration used by the running gateway. The response includes normalized per-tool protocols and the gateway `defaults.shelly_tls` paths.
 
 A tool with a stored password reports:
 
@@ -1084,7 +865,7 @@ The response includes an opaque `X-Config-Revision` header. Each successful save
 
 ## `PUT /api/config`
 
-Each submitted tool, including a disabled tool, needs an explicit integer `switch_id` from 0 through 9007199254740991. The upper bound keeps the value exact in the browser. An empty field blocks saving. Enter `0` to select channel zero. New rows start blank. The Admin API rejects omitted, null and duplicate switch IDs within a tool.
+Send one JSON object with a `tools` array. Each save replaces the whole list. An empty array removes all tools. Each submitted tool, including a disabled tool, needs an explicit integer `switch_id` from 0 through 9007199254740991. The upper bound keeps the value exact in the browser. An empty field blocks saving. Enter `0` to select channel zero. New rows start blank. The Admin API rejects omitted, null and duplicate switch IDs within a tool.
 
 Leave all three Shelly TLS file paths empty for plain HTTP or supply the complete set. HTTPS requires the complete set. Before committing an Admin save, the gateway reads the configured files as the service account and loads the CA and matching certificate/key pair with the startup loader. Each PEM file must be a regular file of at most 4 MiB. Failed validation leaves the previous configuration and revision intact. Files can still change after validation. This check makes no network calls and does not check a remote device's certificate.
 
@@ -1094,7 +875,9 @@ Within one gateway process, saves run one at a time from password matching throu
 
 Accepts edited configuration, validates it, preserves existing passwords unless replacement or clearing is explicitly requested, and replaces the authoritative configuration in one SQLite transaction. After a successful database commit, the configured compatibility mirror is regenerated as YAML and its previous contents are preserved as `config.yaml.bak` when possible. The SQLite commit remains authoritative even if the compatibility-mirror write later fails.
 
-The request can update:
+Admin matches existing tools by unique name first, then by an unused prior port. When reassigning a port to a different tool, explicitly replace or clear the password. For a matched tool, leave the password blank to retain it, provide a new password to replace it, or set `clear_password: true` to remove it. The `password_set` field is informational.
+
+The editor also supports these settings.
 
 - per-tool `http` or `https` protocol
 - gateway Shelly-server CA path
@@ -1124,7 +907,7 @@ Returns the current shared in-memory snapshot and does not contact Shelly device
 ```json
 [
   {
-    "interlock_name": "EQU-EXAMPLE-TOOL-01",
+    "interlock_name": "TEST-01",
     "ip": "interlock-01.example.local",
     "protocol": "https",
     "port": 8081,
@@ -1134,14 +917,18 @@ Returns the current shared in-memory snapshot and does not contact Shelly device
     "output": false,
     "output_source": "observed",
     "updated_at": "2026-09-04T14:20:00Z",
-    "output_stale": false
+    "output_stale": false,
+    "certificate": {"state": "unknown"}
   }
 ]
 ```
 
-The response includes:
+The `certificate` object reflects the last server certificate the client saw for that host. HTTP tools report `not_applicable`. An HTTPS tool with no recorded certificate reports `unknown`. The gateway flags certificates within 90 days of expiry without opening a new connection.
+
+An idle gateway with no pending restart includes these headers.
 
 ```text
+X-Restart-Required: false
 X-Status-Refresh-In-Progress: false
 ```
 
@@ -1165,6 +952,14 @@ Additional explicit refresh requests share the in-progress scan rather than crea
 
 Refresh results are merged by tool in device execution order. The start time of a fleet refresh does not determine the order of individual observations.
 
+An Admin refresh cannot schedule `Shelly.Reboot` or consume its cooldown. If FBS traffic preempts a probe, the gateway keeps the previous row until it receives a new result.
+
+## `POST /api/logs/export`
+
+**Export Logs** downloads the [portable log archive](#portable-log-archive) as a plain-text attachment. The server sets a five-minute export timeout and returns HTTP 503 if the archive is unavailable.
+
+An export failure can leave an empty or partial download with HTTP 200. Check the file and the primary service log for `admin log export completed` or `admin log export failed` before relying on the download. Protect exported logs as operational data.
+
 ## `POST /api/restart`
 
 Requests a clean process restart. The platform service supervisor starts the process again in an installed deployment.
@@ -1184,13 +979,14 @@ The in-memory runtime model remains `config.Config`; SQLite is a persistence imp
 - `gateway.sqlite3` is authoritative after initialization.
 - `config.yaml` is accepted as a legacy first-run import source.
 - The original YAML is left untouched during the first import.
-- After a successful Admin configuration change, the gateway writes a generated YAML compatibility snapshot and moves the previous YAML to `config.yaml.bak`.
+- After an Admin save, the gateway tries to copy the prior YAML to `config.yaml.bak` and regenerate `config.yaml`. The database commit stands if either file operation fails.
 - Live relay/status state remains in memory and is not persisted to SQLite.
 - TLS keys and certificates remain ordinary protected files; their paths are stored in the database.
 
 The SQLite connection is intentionally conservative:
 
-- one database connection
+- one database connection per store
+- one read transaction per configuration load, so settings and tools come from the same committed snapshot
 - rollback-journal (`DELETE`) mode
 - `synchronous=FULL`
 - foreign keys enabled
@@ -1198,13 +994,13 @@ The SQLite connection is intentionally conservative:
 - `PRAGMA quick_check(1)` on open
 - schema versioning through `PRAGMA user_version`
 
-The database must be local to the gateway host. Do not place `gateway.sqlite3` on NFS, SMB, or another network filesystem for active/passive sharing. Standalone multi-host designs must replicate state explicitly. The separate Swarm deployment keeps the active SQLite database node-local and uses Litestream with Cloudflare R2 for replicated recovery rather than sharing the live database file.
+The database must be local to the gateway host. Do not place `gateway.sqlite3` on NFS, SMB, or another network filesystem for active/passive sharing. Standalone multi-host designs must replicate state explicitly.
 
 ## First-run migration
 
 Fresh platform installers and generated service wrappers pass both the legacy YAML path and the platform-specific authoritative database path explicitly.
 
-On Linux, for example:
+For example, the Linux service uses these paths.
 
 ```text
 fbs-interlock-gateway \
@@ -1214,27 +1010,24 @@ fbs-interlock-gateway \
 
 Windows `start.bat` and macOS `start.sh` likewise pass explicit `-config` and `-db` paths. The binary also accepts `FBS_GATEWAY_DB_PATH` when `-db` is omitted. If neither is supplied, the database defaults to `gateway.sqlite3` beside the selected `config.yaml`.
 
-Startup behavior is deterministic:
+1. Open and configure SQLite, apply supported schema migrations and run `PRAGMA quick_check(1)`.
+2. If settings already exist, read settings and tools from one committed snapshot. The gateway ignores manual edits to `config.yaml`.
+3. For an uninitialized database, load the YAML using the [import rules](#yaml-import-rules), resolve relative TLS paths against its directory and validate the configuration and TLS files.
+4. Commit the initial configuration in one transaction, leave the source YAML untouched and reload the committed snapshot before binding listeners.
 
-1. Open and integrity-check `gateway.sqlite3`.
-2. Apply any supported database schema migrations.
-3. If the database already contains configuration, load it and ignore manual edits to `config.yaml`.
-4. If the database is uninitialized, load and validate `config.yaml`.
-5. Resolve relative TLS paths while loading the YAML.
-6. Import the complete configuration in one SQLite transaction.
-7. Re-load the imported configuration from SQLite before starting listeners.
-
-If the database is uninitialized and the legacy YAML is absent or invalid, the gateway refuses to start.
+If the YAML is missing or validation fails, the database can exist without settings. Correct the files and retry startup. Once initialized, the gateway uses the database even when the YAML has changed. Use the Admin editor or an explicit CLI import to change saved settings.
 
 ## Admin changes
 
-`PUT /api/config` validates the complete proposed configuration before accepting it, but persistence is now a SQLite transaction rather than an authoritative YAML rewrite. A successful save still requests a process restart so listeners, TLS state, the Shelly transport, and status structures are rebuilt exactly as before. After the SQLite commit, the configured YAML compatibility mirror is regenerated and the previous YAML is preserved as `config.yaml.bak` when possible.
-
-Database constraints additionally prevent invalid ports, invalid booleans, invalid protocols, invalid switch IDs, duplicate listener ports, and invalid singleton settings from being committed.
+[`PUT /api/config`](#put-apiconfig) validates and commits the full configuration in one SQLite transaction. The Admin UI then requests a restart. Direct API clients must request it separately. Until restart, the running gateway continues to use the previous configuration for FBS and status refreshes.
 
 ## Import and export
 
-Export the authoritative database as YAML:
+**Use distinct paths.** Keep the database and its sidecar files separate from the YAML input, mirror, `.bak` file and export destinations. The CLI can overwrite the database if an output resolves to the same file. Check paths and aliases before running these commands.
+
+Both subcommands accept `-db`. If omitted, they use `FBS_GATEWAY_DB_PATH` or fall back to `gateway.sqlite3` beside the executable. Pass `-db` explicitly for installed services and `go run`. The examples below use the Linux installation path.
+
+Export a complete snapshot to a protected directory. Omitting `-output` or passing `-output -` writes YAML to standard output, including passwords unless redaction is requested.
 
 ```text
 fbs-interlock-gateway config export \
@@ -1251,9 +1044,9 @@ fbs-interlock-gateway config export \
   -redact-secrets
 ```
 
-A redacted export replaces stored passwords with the literal value `REDACTED`. Do not import a redacted review copy unless that literal value is intentionally supposed to become the stored password.
+Redaction substitutes `REDACTED` for stored passwords. Keep redacted files for review only. The placeholder fails the database password constraint. CLI imports replace credentials along with the rest of the configuration.
 
-Import a complete YAML configuration transactionally:
+Stop the supervised gateway before a CLI import. The Admin revision check is local to one process. Keep a protected, unredacted export of the last known good configuration and review the replacement against the [YAML import rules](#yaml-import-rules). Then import the complete file.
 
 ```text
 fbs-interlock-gateway config import \
@@ -1261,11 +1054,21 @@ fbs-interlock-gateway config import \
   -input fleet.yaml
 ```
 
-Add `-mirror-config <path>` to `config import` when a generated compatibility snapshot should also be maintained.
+A successful import replaces all settings and tools in one transaction. To regenerate the compatibility mirror after that commit, add `-mirror-config <path>`. Without that flag the CLI leaves the mirror untouched. Check for mirror warnings, restart the supervised gateway and verify readiness and the expected tool list.
 
-The import validates and replaces the complete database configuration in one transaction. Restart the supervised gateway afterward so listeners, TLS state, Shelly transports, status structures, and per-device scheduling state are rebuilt from the imported configuration.
+## YAML import rules
 
-Exports written to a file are created atomically with private file permissions. Non-redacted exports contain stored credentials and must be protected accordingly.
+These rules apply to first-run migration and `config import`. Existing initialized databases need no YAML conversion.
+
+- Supply a regular file of at most 4 MiB containing exactly one YAML document. Unknown fields, duplicate mapping keys and additional documents are rejected.
+- Include a `tools` list. Missing and null lists are rejected. **`tools: []` deliberately clears every tool on replacement.**
+- Include `switch_id` on every tool, even a disabled one. Write `0` for channel zero. Write `port` and `switch_id` as unquoted decimal integers without leading zeros.
+- Set `enabled` explicitly. Omitting it or using a null value disables the tool. Omitting `protocol` selects HTTP. Check both values before replacing a fleet.
+- Relative TLS paths resolve against the input YAML directory. Moving a file can change which certificates it references. For Admin edits, use absolute paths to avoid dependence on the service working directory.
+
+CLI import, first-run migration and Admin saves load configured TLS files before committing. This also applies to HTTP-only fleets with TLS paths. The loader requires a readable server CA bundle with at least one parseable certificate and a matching client certificate and private key. Each PEM file must be a regular file of at most 4 MiB.
+
+This check runs as the importing user or gateway process and makes no device requests. Verify that the service account can read the same files at restart. Remote certificate and hostname verification occur during the device connection. A validation failure leaves the previous configuration and mirror intact.
 
 ## Installed paths
 
@@ -1302,9 +1105,7 @@ Standard uninstall preserves the authoritative database, YAML rollback/compatibi
 
 ## Security
 
-SQLite changes editability and transactional behavior; it is not encryption.
-
-Shelly passwords stored in `gateway.sqlite3` remain recoverable by an account that can read the database. Protect the database with the same OS-level access controls used for the existing production configuration. Do not commit production `gateway.sqlite3`, configuration exports containing credentials, or generated compatibility YAML files to source control.
+SQLite stores recoverable Shelly passwords. Restrict access to the database, its directory, the YAML mirror and backup, TLS keys and unredacted exports. Check existing backup permissions explicitly. Rewriting an existing `.bak` can preserve its previous access permissions. Store independent protected backups for recovery.
 
 # Configuration
 
@@ -1316,7 +1117,9 @@ Create a starter YAML configuration for first-run/local initialization:
 make init-config
 ```
 
-The target preserves an existing local `config.yaml`. The generated starter uses a five-second per-attempt timeout for Shelly requests and relative TLS paths that work with the installed layout on every supported platform. If `defaults.timeout_ms` is omitted from an existing configuration, the runtime default remains three seconds.
+The target preserves an existing `config.yaml`. **The generated file is a template.** Fill in the blank tool row, including `switch_id`, or replace the entire placeholder list with `tools: []` for a new empty installation. The blank row fails validation even when disabled.
+
+The template assumes the installed `./tls/` layout and uses a five-second timeout. For a source checkout, use the [local testing instructions](#local-testing).
 
 ```yaml
 bind: 0.0.0.0
@@ -1339,7 +1142,7 @@ tools:
     enabled:
 ```
 
-Example with HTTP and HTTPS tools:
+This example uses the installed TLS layout and two example hosts. Replace them with authorized hosts and provision the required TLS files before importing it.
 
 ```yaml
 bind: "0.0.0.0"
@@ -1353,16 +1156,16 @@ defaults:
     client_key_file: "./tls/gateway-client.key"
 
 tools:
-  - interlock_name: "EQU-EXAMPLE-TOOL-01"
+  - interlock_name: "TEST-01"
     ip: "interlock-01.example.local"
     protocol: "https"
     port: 8081
     switch_id: 0
-    username: "admin"
-    password: "example-password"
+    username: null
+    password: null
     enabled: true
 
-  - interlock_name: "EQU-EXAMPLE-TOOL-02"
+  - interlock_name: "TEST-02"
     ip: "interlock-02.example.local"
     protocol: "http"
     port: 8082
@@ -1374,44 +1177,32 @@ tools:
 
 Existing configurations that omit `tools[].protocol` continue to use `http`. Existing configurations that omit `defaults.shelly_tls` continue to run for HTTP-only tools.
 
-When any TLS path is populated, the gateway initializes its TLS client from those files during startup. When an enabled tool uses `https`, all three TLS path fields are required.
+If any tool uses `https`, including a disabled tool in a saved configuration, supply all three TLS paths. Supplying even one path enables TLS file validation. The gateway reads those files again at startup.
 
 ## Config Fields
 
 | Field | Purpose |
 | --- | --- |
-| `bind` | Address used by FBS-facing listeners. Use `0.0.0.0` to listen on all interfaces. |
+| `bind` | FBS listener address. Defaults to `0.0.0.0`. Use `127.0.0.1` for isolated local tests. |
 | `defaults.timeout_ms` | Shelly per-attempt timeout in milliseconds. The generated starter uses `5000`. The runtime default is `3000`. See [total operation duration for status retries](#connection-authentication-priority-and-recovery-behavior). |
-| `defaults.safe_state_on_error` | State reported when an interlock cannot be reached. Usually `off`. |
+| `defaults.safe_state_on_error` | State reported on a device error. Use `on` or `off`. Defaults to `off`. |
 | `defaults.shelly_tls.server_ca_file` | CA certificate used to verify HTTPS Shelly server certificates. |
 | `defaults.shelly_tls.client_cert_file` | Gateway client certificate presented to HTTPS Shellies. |
 | `defaults.shelly_tls.client_key_file` | Private key matching the gateway client certificate. |
-| `tools[].interlock_name` | Tool or interlock name used in logs and the Admin UI. |
-| `tools[].ip` | Shelly or network-interlock hostname/IP without a URL scheme, path, or port. |
+| `tools[].interlock_name` | Unique name of 1 to 16 characters after trimming. Appears in logs and Admin. |
+| `tools[].ip` | Unique device hostname or IP address. Omit URL schemes, paths and ports. |
 | `tools[].protocol` | Shelly RPC scheme: `http` or `https`. Omitted values default to `http`. |
-| `tools[].port` | FBS-facing gateway listener port. |
-| `tools[].switch_id` | Nonnegative Shelly relay ID. Enter `0` explicitly for channel zero in Admin. |
-| `tools[].username` | Optional Shelly RPC username. |
-| `tools[].password` | Optional Shelly RPC password used for Digest Authentication. |
-| `tools[].enabled` | Whether the gateway starts the listener and contacts the device. |
+| `tools[].port` | Unique FBS listener port from `8081` through `8981`. |
+| `tools[].switch_id` | Required nonnegative Shelly relay ID up to 9007199254740991. Enter `0` explicitly for channel zero in YAML and Admin. |
+| `tools[].username` | Digest username. Defaults to `admin` when a password is set. |
+| `tools[].password` | Use `null` for no Digest password. Stored passwords must be exactly 32 ASCII letters or digits. |
+| `tools[].enabled` | Set `true` to start the listener and include this tool in refreshes. Defaults to `false`. |
 
 ## Validation
 
-Application validation includes:
+The gateway validates the full list, including disabled tools, before saving. It checks required names and addresses, protocols, port ranges and duplicates, nonnegative switch IDs and TLS settings. SQLite enforces unique names, addresses and ports, along with name length, password format and allowed setting values.
 
-- required, nonblank interlock names
-- required device addresses
-- rejection of URL schemes in `tools[].ip`
-- `http` or `https` protocol normalization and validation
-- listener ports within `8081` through `8981`
-- duplicate listener ports
-- valid nonnegative switch IDs
-- all three TLS file paths whenever any path is supplied or an applicable tool uses HTTPS
-- valid defaults
-
-SQLite constraints provide an additional persistence boundary for invalid ports, invalid booleans, invalid protocols, invalid switch IDs, duplicate listener ports, and invalid singleton settings.
-
-Invalid configuration is not committed. Missing or unreadable configured TLS files also prevent the gateway from starting.
+Review the [YAML import rules](#yaml-import-rules) before migration or replacement. Saving does not bind listener ports or check device connectivity. Startup can still fail if a port is occupied or a required file becomes unreadable.
 
 ## Configuration Ownership
 
@@ -1419,65 +1210,32 @@ The gateway deep-clones configuration when it is accepted and whenever a snapsho
 
 # Development and Validation
 
-The module declares **Go 1.26** in `go.mod`. Staticcheck is recorded as a Go tool dependency, so the repository uses the pinned module version through `go tool staticcheck` rather than relying on an arbitrary globally installed Staticcheck binary.
+The module requires Go 1.26.12 or later. `go.mod` pins both Staticcheck and govulncheck. For a first start without devices or credentials, follow [Local Testing](#local-testing).
 
-Create a local configuration:
-
-```bash
-make init-config
-```
-
-Generate local TLS material when the config contains the starter TLS paths:
-
-```bash
-make ca
-make gateway-cert
-```
-
-Common targets:
+Run the full validation suite on an isolated development host. Install Bash, ShellCheck, Python 3, Playwright for Python and its Chromium browser. Enable CGO and install a C compiler for Go race detection. Leave loopback port 18090 and at least one tool port free. The Makefile uses `build/venv/bin/python` when present, otherwise `python3`. Set `E2E_PYTHON` to select another interpreter for browser tests.
 
 ```bash
 make fmt
-make test
-make test-race
-make vet
-make staticcheck
-make shellcheck
 make verify
 ```
 
-Run `make test-e2e` separately on an isolated development host with Python 3, Playwright for Python, Chromium, Bash, curl, and free loopback port 18090. It launches a test binary against temporary databases, checks listener conflicts, and drives the actual Admin page through a save and restart. It also exercises an unavailable log archive, interrupted SQLite writes and concurrent CLI and Admin transactions. The last check covers atomic persistence across restart. Stop the service before a real CLI import because the Admin editor's revision check is local to one gateway process.
+`make fmt` formats Go source. `make verify` checks the following without reformatting files.
 
-`make verify` runs:
+| Checks | Make targets |
+| --- | --- |
+| Go formatting, module consistency and static analysis | `fmt-check`, `tidy-check`, `vet`, `staticcheck` |
+| Ten race-enabled runs with coverage, including YAML validation, TLS loading, SQLite snapshots and Admin recovery isolation | `test-race` |
+| Installer and updater recovery simulations with temporary files and simulated supervisors | `test-update` |
+| Admin browser tests, listener conflicts, restart and competing writes against temporary databases | `test-e2e` |
+| Shell syntax, ShellCheck, PowerShell checks and macOS property list validation | `scripts-check`, `shellcheck` |
+| Linux and macOS AMD64 and ARM64 builds, plus Windows AMD64 | `build-check` |
+| Known Go vulnerability scan | `govulncheck` |
 
-1. `gofmt` verification without modifying source files
-2. `go.mod` and `go.sum` consistency checks
-3. `go vet ./...`
-4. `go tool staticcheck ./...`
-5. all Go tests under the race detector, including SQLite configuration round trips/migration, strict FBS request-shape validation, Admin/FBS preemption, incremental fleet refresh, independent configuration-copy, shared-status, Digest, TLS, retry/recovery, and signed-update authorization tests
-6. installer and updater failure simulations with temporary files and fake supervisors, plus Bash syntax checks for top-level helpers, TLS helpers, and Linux/macOS deployment scripts
-7. ShellCheck across `scripts/` and `services/` shell source/templates
-8. PowerShell parser validation for the Windows installer, updater, and uninstaller when `pwsh` is available
-9. a platform-independent check for ambiguous PowerShell variable interpolation before a colon
-10. validation of both macOS LaunchDaemon property lists with `plutil` or Python's `plistlib`
-11. Linux AMD64 build validation
-12. Linux ARM64 build validation
-13. Windows AMD64 build validation
-14. macOS ARM64 build validation
-15. macOS AMD64 build validation
+Windows recovery simulations and PowerShell syntax checks run when `pwsh` is available. The PowerShell interpolation check runs independently. Cross-compilation alone does not exercise installed services.
 
-Individual validation targets:
+Run an individual target with `make test-e2e` or `make test-race`. The separate `make test` target runs the Go tests ten times without the race detector.
 
-```bash
-make fmt-check
-make tidy-check
-make vet
-make staticcheck
-make test-race
-make scripts-check
-make shellcheck
-make build-check
-```
+For fuzzing, `make fuzz` runs each target for `FUZZ_TIME` (default `100s`) with `FUZZ_PARALLEL` workers (default `6`). It replaces [the fuzzing log](docs/validation/logs/logs-fuzzing.log) and runs `make fuzz-report` to update the validation report. Use `make fuzz-run` for a local run without updating those tracked reports.
 
 TLS helper targets:
 
@@ -1497,8 +1255,8 @@ The [Production Performance and Validation Report](<docs/validation/Production P
 
 | Production dataset | Observation period | Matched FBS requests | Recorded response completion | Adjusted operational success |
 | --- | --- | ---: | ---: | ---: |
-| [`v4.1.0-11-g19750ea`](docs/validation/logs/sanitized-logs-20261212T230648Z.log) | October 20 – December 12, 2026 | 11,972 | 100.00% | 99.77% |
-| [`v4.2.0-1-gb730a6c`](docs/validation/logs/sanitized-logs-20261217T080921Z.log) | December 16–17, 2026 | 131 | 100.00% | 100.00% |
+| [`v4.1.0-11-g19750ea`](docs/validation/logs/sanitized-logs-v4.1.0.logs) | October 20 – December 12, 2026 | 11,972 | 100.00% | 99.77% |
+| [`v4.2.0-1-gb730a6c`](docs/validation/logs/sanitized-logs-v4.2.0.logs) | December 16–17, 2026 | 131 | 100.00% | 100.00% |
 
 Adjusted operational success excludes only requests to interlocks confirmed to be intentionally unplugged, while retaining other downstream failures. The newer dataset also includes CPU, resident memory, Go heap, goroutine, garbage collection, and archive-drop telemetry.
 
@@ -1528,7 +1286,9 @@ make ca
 make gateway-cert
 ```
 
-The Makefile verifies those source files and copies only the required runtime material into the platform deployment directory's `tls/` subdirectory. There is no repository-root staging `tls/` directory.
+Prepare a valid `config.yaml` at the repository root with exactly one entry for each of `server_ca_file`, `client_cert_file` and `client_key_file`, each on its own line. Complete the starter tool row or use `tools: []` for a deliberately empty installation. The package build rewrites those three paths in the packaged copy to use `./tls/` and leaves the source YAML untouched.
+
+The Makefile checks that the three source files exist and copies them into the platform deployment directory's `tls/` subdirectory. There is no repository-root staging `tls/` directory.
 
 The complete `pki/` directory, CA private keys, CSRs, `client-ca.crt`, and per-device Shelly private keys remain excluded from deployment packages. The copied gateway private key uses mode `0600` in generated build output; certificates use `0644`. Platform installers then apply the native installed permissions required by their service accounts.
 
@@ -1715,20 +1475,20 @@ The exact PDF filenames follow the matching source Markdown basenames. Generated
 
 # Release Binaries
 
-Build all local release binaries and SHA-256 checksum files through the validation gate:
+Set `VERSION` in your shell to the intended release tag. Build all local release binaries and SHA-256 checksum files through the validation gate.
 
 ```bash
-make release VERSION=<version>
+make release VERSION="${VERSION:?Set VERSION to a release tag}"
 ```
 
 Build individual assets:
 
 ```bash
-make release-linux-amd64 VERSION=<version>
-make release-linux-arm64 VERSION=<version>
-make release-windows-amd64 VERSION=<version>
-make release-darwin-arm64 VERSION=<version>
-make release-darwin-amd64 VERSION=<version>
+make release-linux-amd64 VERSION="${VERSION:?Set VERSION to a release tag}"
+make release-linux-arm64 VERSION="${VERSION:?Set VERSION to a release tag}"
+make release-windows-amd64 VERSION="${VERSION:?Set VERSION to a release tag}"
+make release-darwin-arm64 VERSION="${VERSION:?Set VERSION to a release tag}"
+make release-darwin-amd64 VERSION="${VERSION:?Set VERSION to a release tag}"
 ```
 
 The local `make release` output contains executables and their `.sha256` files. The GitHub release workflow later adds detached Ed25519 `.sha256.sig` files **after** the trusted build and SLSA provenance have been verified. Generated TLS trust, certificates, CA material, and private keys are never GitHub release assets.
@@ -1759,8 +1519,6 @@ A published production release contains the five executables, five checksum file
 
 The signature is a raw Ed25519 detached signature over the exact bytes of the corresponding `.sha256` file. Updaters authenticate the checksum with the public key embedded in the currently installed gateway before the checksum is used to authorize a candidate binary.
 
-The Swarm repository consumes these official Linux release assets as an upstream dependency. Its container build and release process are separate from this native-binary publication process; a new gateway release is incorporated into Swarm only when the pinned gateway dependency in the Swarm repository is intentionally advanced and a new Swarm release is published.
-
 Display embedded metadata:
 
 ```bash
@@ -1770,19 +1528,20 @@ Display embedded metadata:
 Output format:
 
 ```text
-fbs-interlock-gateway version=<version> commit=<commit> date=<UTC-build-time>
+fbs-interlock-gateway version=<version> commit=<commit> date=<commit-timestamp>
 ```
 
-The executable also provides the internal updater-verification command:
+To authenticate a published checksum, run a trusted installed gateway from the directory containing the downloaded checksum and signature. Use the exact asset filename for the intended platform.
 
 ```bash
+asset=fbs-interlock-gateway-linux-amd64
 fbs-interlock-gateway verify-update-checksum \
-  --checksum <asset>.sha256 \
-  --signature <asset>.sha256.sig \
-  --asset <asset>
+  --checksum "$asset.sha256" \
+  --signature "$asset.sha256.sig" \
+  --asset "$asset"
 ```
 
-On success, the command prints only the authenticated lowercase SHA-256 digest and exits with status `0`.
+On success, the command prints only the authenticated lowercase SHA-256 digest and exits with status `0`. Compare this digest with a SHA-256 hash of the downloaded executable before using it.
 
 # Service Templates and Installed Layouts
 
@@ -2118,20 +1877,9 @@ Use the packaged development installer on any platform when testing an unpublish
 
 # Continuous Integration
 
-The CI workflow runs for pull requests and pushes to `main`.
+The [CI workflow](.github/workflows/ci.yml) runs on pull requests. It checks out the repository, selects Go from `go.mod`, installs Playwright and Chromium, and runs `make verify`. It then runs the Linux AMD64 binary with `-version` and inspects the file formats of all five cross-platform binaries.
 
-It:
-
-1. checks out the repository with `actions/checkout` pinned to a full immutable commit SHA
-2. installs the Go version declared in `go.mod` with `actions/setup-go` pinned to a full commit SHA
-3. runs the unified `make verify` gate, including Staticcheck and ShellCheck
-4. executes the Linux AMD64 binary with `-version`
-5. verifies the generated formats for:
-   - Linux AMD64
-   - Linux ARM64
-   - Windows AMD64
-   - macOS ARM64
-   - macOS AMD64
+The separate [CodeQL workflow](.github/workflows/codeql.yml) analyzes Go, JavaScript/TypeScript and GitHub Actions on pushes and pull requests targeting `main`, on a weekly schedule and on manual dispatch.
 
 The macOS and Windows binaries are cross-compiled and format-checked on the Linux runner. They are not executed by that runner.
 
@@ -2205,46 +1953,46 @@ internal/updateauth/update-signing-public.pem
 
 The release workflow fails before publication when those keys do not match.
 
-Start the workflow with GitHub CLI:
+For an authorized release, set `VERSION` to the new release tag in your shell and start the workflow with GitHub CLI.
 
 ```bash
 gh workflow run release.yml \
   --ref main \
-  -f version=<version>
+  -f version="${VERSION:?Set VERSION to a new release tag}"
 ```
 
 After it succeeds, verify the signed Git tag and immutable release:
 
 ```bash
 git fetch origin --tags
-git tag -v <version>
+git tag -v "$VERSION"
 
-gh release verify <version> \
+gh release verify "$VERSION" \
   --repo williamveith/fbs-interlock-gateway
 ```
 
-Verify a downloaded release asset against the immutable release attestation:
+From the download directory, set `ASSET` to the filename of the downloaded binary. Verify it against the immutable release attestation.
 
 ```bash
-gh release verify-asset <version> \
-  <asset> \
+gh release verify-asset "$VERSION" \
+  "${ASSET:?Set ASSET to the downloaded filename}" \
   --repo williamveith/fbs-interlock-gateway
 ```
 
-For a stronger build-origin check, verify SLSA provenance with the exact trusted-builder workflow revision and source commit recorded for that release:
+To check SLSA provenance, set `BUILDER_SHA` and `SOURCE_SHA` to the full trusted-builder and source commit hashes recorded for that release.
 
 ```bash
-gh attestation verify <asset> \
+gh attestation verify "$ASSET" \
   --repo williamveith/fbs-interlock-gateway \
   --signer-workflow williamveith/fbs-interlock-gateway-builder/.github/workflows/build-release.yml \
-  --signer-digest <trusted-builder-commit-sha> \
+  --signer-digest "${BUILDER_SHA:?Set BUILDER_SHA}" \
   --source-ref refs/heads/main \
-  --source-digest <release-source-commit-sha> \
+  --source-digest "${SOURCE_SHA:?Set SOURCE_SHA}" \
   --predicate-type https://slsa.dev/provenance/v1 \
   --deny-self-hosted-runners
 ```
 
-This release architecture is designed around a separated trusted-builder/provenance boundary; it should be described as a SLSA-hardened or SLSA Build Level 3-oriented design rather than as an external certification.
+The release workflow separates trusted builds from publication and targets SLSA Build Level 3. The project makes no claim of external certification.
 
 # Branch and Pull-Request Workflow
 
@@ -2258,7 +2006,7 @@ git pull --ff-only origin main
 Create a short-lived branch:
 
 ```bash
-git switch -c feature/<description>
+git switch -c docs/gateway-operations
 ```
 
 Validate before committing:
@@ -2270,12 +2018,13 @@ git status
 git diff
 ```
 
-Commit and push:
+Stage only the intended files, inspect the staged diff for credentials or local databases, then commit and push. This example stages a README change.
 
 ```bash
-git add -A
-git commit -S -m "Describe the change"
-git push --set-upstream origin feature/<description>
+git add -- README.md
+git diff --cached
+git commit -S -m "Update gateway configuration and operations documentation"
+git push --set-upstream origin docs/gateway-operations
 ```
 
 Open a pull request:
@@ -2283,7 +2032,7 @@ Open a pull request:
 ```bash
 gh pr create \
   --base main \
-  --head feature/<description> \
+  --head docs/gateway-operations \
   --fill
 ```
 
@@ -2293,48 +2042,41 @@ After merging:
 git switch main
 git pull --ff-only origin main
 git fetch --prune
-git branch -d feature/<description>
+git branch -d docs/gateway-operations
 ```
 
 # Local Testing
 
-Create a local config:
+Use an isolated development machine with port 18090 free. For a first run without a device, create a new temporary directory and a loopback-only configuration. Run these commands from the repository root.
 
 ```bash
-make init-config
-```
-
-If the generated TLS paths remain configured, generate the local certificate material:
-
-```bash
-make ca
-make gateway-cert
-```
-
-Run through Make:
-
-```bash
-make run
-```
-
-Equivalent command:
-
-```bash
+test_dir="$(mktemp -d)"
+printf 'bind: 127.0.0.1\ntools: []\n' > "$test_dir/config.yaml"
 go run ./cmd/fbs-interlock-gateway \
-  -config ./config.yaml \
-  -db ./gateway.sqlite3
+  -config "$test_dir/config.yaml" \
+  -db "$test_dir/gateway.sqlite3"
 ```
 
-On the first run, an uninitialized `gateway.sqlite3` imports the YAML. After that, SQLite is authoritative; editing `config.yaml` alone does not change the running configuration. Remove the local test database only when you intentionally want to exercise first-run migration again.
-
-Run with an explicit Admin address:
+In a second terminal check readiness and the empty status list.
 
 ```bash
-go run ./cmd/fbs-interlock-gateway \
-  -config ./config.yaml \
-  -db ./gateway.sqlite3 \
-  -admin 127.0.0.1:18090
+curl -fsS http://127.0.0.1:18090/api/ready
+curl -fsS http://127.0.0.1:18090/api/status
 ```
+
+A development build reports `{"ready":true,"version":"dev"}` and `[]`. Keep the gateway running for the API checks below. The temporary directory contains the database, YAML and portable logs. A fresh directory gives you a fresh migration.
+
+For a separate test fleet, stop the temporary instance first. Use `make init-config` and [complete the template](#configuration) before running `make run`. Use `bind: 127.0.0.1` and only authorized test hosts. For an HTTP-only local configuration, omit the entire `shelly_tls` block. For local TLS, generate test credentials with `make ca` and `make gateway-cert` if needed. In the repository-root YAML point the three settings at the generated files.
+
+```yaml
+defaults:
+  shelly_tls:
+    server_ca_file: "./pki/ca/server-ca.crt"
+    client_cert_file: "./pki/gateway/gateway-client.crt"
+    client_key_file: "./pki/gateway/gateway-client.key"
+```
+
+`make run` invokes `go run ./cmd/fbs-interlock-gateway -config config.yaml`. Check `FBS_GATEWAY_DB_PATH` first. When it is unset, the gateway uses `gateway.sqlite3` beside that YAML. Once initialized, SQLite remains authoritative. Use [CLI import](#import-and-export) with the service stopped to replace a test configuration.
 
 Print build metadata:
 
@@ -2362,11 +2104,16 @@ Read configuration:
 curl -s "http://127.0.0.1:18090/api/config"
 ```
 
-Export the authoritative local test database:
+Press Ctrl+C in the first terminal to stop the temporary instance. In that same terminal, export a redacted review copy.
 
 ```bash
-go run ./cmd/fbs-interlock-gateway config export   -db ./gateway.sqlite3   -output ./config-export.yaml
+go run ./cmd/fbs-interlock-gateway config export \
+  -db "$test_dir/gateway.sqlite3" \
+  -output "$test_dir/review.yaml" \
+  -redact-secrets
 ```
+
+**Device tests can change relay state.** Use the following examples only with isolated, authorized test hardware or a simulator. Replace the placeholders before running commands. An FBS status request can initiate automatic recovery. Admin refreshes only read device status.
 
 Test an HTTP Shelly directly:
 
@@ -2379,7 +2126,7 @@ curl "http://<shelly-host>/rpc/Switch.Set?id=<switch-id>&on=false"
 Test Digest Authentication over HTTP:
 
 ```bash
-curl --anyauth -u "admin:<password>" \
+curl --digest --user admin \
   "http://<shelly-host>/rpc/Switch.GetStatus?id=<switch-id>"
 ```
 
@@ -2387,13 +2134,13 @@ Test mutual TLS directly from the development machine:
 
 ```bash
 curl \
-  --cacert ./tls/server-ca.crt \
-  --cert ./tls/gateway-client.crt \
-  --key ./tls/gateway-client.key \
+  --cacert ./pki/ca/server-ca.crt \
+  --cert ./pki/gateway/gateway-client.crt \
+  --key ./pki/gateway/gateway-client.key \
   "https://<shelly-ddns-host>/rpc/Switch.GetStatus?id=<switch-id>"
 ```
 
-Add `--anyauth -u "admin:<password>"` when the HTTPS Shelly also requires Digest Authentication.
+For HTTPS devices that also require Digest, add `--digest --user admin`. Let curl prompt for the password to keep it out of shell history.
 
 Test accepted FBS requests through the gateway:
 
@@ -2418,32 +2165,20 @@ curl -i "http://<gateway-host>:<port>/ON"
 
 # Runtime Behavior
 
-On startup, the gateway:
+The runtime flags are `-config`, `-db` and `-version`. The version flag prints build metadata and exits. The default YAML path is `config.yaml` beside the executable.
 
-1. parses `-db`, `-config`, `-admin`, and `-version`
-2. resolves the SQLite path from explicit `-db`, then `FBS_GATEWAY_DB_PATH`, then `gateway.sqlite3` beside the YAML path
-3. opens/configures SQLite, applies supported schema migrations, and performs `PRAGMA quick_check(1)`
-4. loads configuration from SQLite when initialized; otherwise loads, normalizes, defaults, validates, and transactionally imports the legacy YAML source
-5. reloads the accepted configuration from SQLite and treats the database as authoritative thereafter
-6. deep-clones the accepted runtime configuration
-7. initializes the shared status store with safe-output placeholders
-8. loads the configured Shelly server CA and gateway client identity when TLS is configured
-9. validates enabled tools, protocols, listener ports, and required TLS fields
-10. starts the Admin server unless disabled
-11. starts one FBS-facing HTTP listener per enabled tool
-12. maps each gateway port to one configured interlock
-13. logs inbound FBS requests and outbound responses
-14. uses HTTP or HTTPS, optional mutual TLS, and optional Digest Authentication per tool
-15. records every completed Shelly result in the shared Admin status store
-16. reports the configured safe state and records the error when a device request fails
-17. shuts down cleanly on interrupt, termination, Admin restart request, or server error
+1. Resolve the database path from `-db`, then `FBS_GATEWAY_DB_PATH`, then `gateway.sqlite3` beside the selected YAML file.
+2. Attempt to open the portable archive beside the database. Continue with primary logging if the archive is unavailable.
+3. Open SQLite, apply supported migrations and run the integrity check. Load the committed configuration or perform [first-run migration](#first-run-migration).
+4. Clone the runtime configuration, initialize the Shelly client with any configured TLS material and create status placeholders.
+5. Validate enabled listeners and reserve every FBS port and the loopback Admin port. Start serving only after all binds succeed.
 
 During operation:
 
 - FBS-facing requests are accepted only as exact `GET /status`, `GET /on`, or `GET /off` requests with no query string; rejected requests never reach the Shelly client or shared status store
 - ordinary accepted FBS/Shelly requests use the in-memory configuration; SQLite is not queried on every request
 - ordinary Admin status polling reads memory only
-- an explicit Admin refresh queries enabled tools with up to 32 workers
+- an explicit Admin refresh queries enabled tools with up to 32 workers and cannot trigger a device reboot
 - refresh results are published independently as each device completes
 - completed partial refresh results remain stored when the overall scan reaches its context deadline
 - FBS requests passively update only the affected tool row
@@ -2453,22 +2188,28 @@ During operation:
 - the status store rejects delayed results from earlier device operations
 - requests to one Shelly are serialized and may reuse an idle connection, TLS session, and Digest session
 - transient status failures may receive one retry
-- persistent Shelly HTTP `423` or `429` conditions may schedule a cooldown-protected reboot request
+- Shelly HTTP `423` or persistent `429` responses to FBS operations may schedule a cooldown-protected reboot request
 - configuration snapshots are independent deep copies rather than aliases of gateway-owned slices or credential pointers
 
 Disabled tools do not receive FBS listeners and are not contacted by explicit status refreshes.
 
 ## Port Ownership Warning
 
-Before starting an enabled listener, the gateway may clear a process already using that configured port. Use dedicated gateway ports and confirm that unrelated services do not use the configured range.
+If a listener cannot bind, startup fails and the gateway closes any sockets it already reserved. The process occupying the port keeps running. Resolve the conflict before restarting. A successful configuration save does not reserve ports.
 
 ## Configuration Reload Behavior
 
-A successful Admin UI save validates the complete configuration and commits it through the configured persistence store. Production runtime uses the SQLite store, so the authoritative database is replaced transactionally and the generated YAML compatibility mirror is refreshed afterward. The Admin save then requests a process restart.
+The Admin UI requests a restart after each successful save. Direct API clients must call `POST /api/restart` separately. CLI imports require a manual service restart. The supervisor launches a new process in an installed deployment. For a foreground development run, start the gateway again yourself.
 
-The installed platform supervisor rebuilds runtime listeners, the shared status store, the Shelly transport, TLS trust, Digest state, and per-device scheduling state by starting the process again. Manual `config import` also updates the authoritative database transactionally, but the operator must restart the supervised gateway afterward.
+The new process reads the committed configuration and rebuilds listeners, TLS trust, Digest sessions, scheduling state and status placeholders. See [Admin changes](#admin-changes) for the distinction between saved and active settings.
 
 # Logging
+
+## Portable log archive
+
+The gateway sends logs to the primary service log and attempts to archive a copy in `logs/` beside the SQLite database. The archive queue accepts up to 1,024 records and 8 MiB, whichever limit it reaches first. If it fills, the gateway drops archive copies and reports the cumulative count in `PROCESS_HEALTH`. The five-second shutdown wait covers queue draining. Final file synchronization and closure can take longer.
+
+Archive files rotate at a UTC date change or 64 MiB. Cleanup removes expired files after 30 days and targets a total size of 1 GiB. It prefers to retain 14 days but can remove younger files to meet the size target. Use [Export Logs](#post-apilogsexport) to download an archive snapshot. Protect it as carefully as the primary service logs.
 
 ## FBS request events
 
@@ -2569,15 +2310,13 @@ config.yaml.bak
 
 `pki/` contains private CA material, gateway certificate requests/identity material, and per-device Shelly keys. `build/` contains generated binaries, deployment scripts, service definitions, copied runtime TLS material, generated update files, and deployment-guide PDFs.
 
-`gateway.sqlite3` is authoritative production configuration and can contain Shelly credentials. Production databases, non-redacted configuration exports, generated compatibility YAML containing credentials, and SQLite sidecar files must not be committed to source control.
+The current ignore rules do not cover `gateway.sqlite3`, its `.sqlite3-journal`, `.sqlite3-wal` and `.sqlite3-shm` sidecars, or arbitrary YAML exports. Keep these outside the checkout when possible. `gateway.sqlite3` can contain Shelly credentials. Production databases, non-redacted configuration exports, generated compatibility YAML containing credentials, and SQLite sidecar files must not be committed to source control.
 
 There is no repository-root generated `tls/` staging directory. Platform deployment builds copy the required runtime trust/identity files directly from `pki/ca/` and `pki/gateway/` into their generated `build/.../tls/` directories.
 
 Committed security material is limited to non-secret trust/configuration source such as certificate templates and `internal/updateauth/update-signing-public.pem`. The Ed25519 update-signing **private** key, GPG private key, CA private keys, production configuration/database state, active credentials, generated certificates/CSRs, and production mappings must remain outside version control.
 
 `SECURITY.md` directs vulnerability reports to GitHub Private Vulnerability Reporting and defines operational-safety restrictions for testing against a system that can affect physical interlocks.
-
-Cluster-only configuration, Docker Swarm state, Litestream/R2 deployment settings, and physical-node failover tooling belong in `fbs-interlock-gateway-cluster`; they should not be copied into this application repository merely to support the Swarm deployment.
 
 # License
 

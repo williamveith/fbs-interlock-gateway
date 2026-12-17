@@ -140,6 +140,9 @@ func FuzzConfigYAMLLoad(f *testing.F) {
 	f.Add([]byte("bind: 127.0.0.1\ntools: []\n"))
 	f.Add([]byte("defaults:\n  shelly_tls:\n    server_ca_file: ./tls/ca.pem\n    client_cert_file: ./tls/client.pem\n    client_key_file: ./tls/client.key\ntools: []\n"))
 	f.Add([]byte("tools:\n - interlock_name: tool\n   ip: 192.0.2.10\n   port: 8081\n   enabled: true\n"))
+	f.Add([]byte("tools: [{interlock_name: tool, ip: 192.0.2.10, port: 8081, switch_id: 0, enabled: true}]\n"))
+	f.Add([]byte("tools: [null]\n"))
+	f.Add([]byte("tools: []\n---\ntools: []\n"))
 	f.Add([]byte("tools: [\n"))
 	f.Add([]byte("a: &a [*a]\ntools: []\n"))
 	f.Add([]byte("tools: !!binary AAEC\n"))
@@ -157,6 +160,9 @@ func FuzzConfigYAMLLoad(f *testing.F) {
 		cfg, err := decodeConfig(data, configDir)
 		if err != nil {
 			return
+		}
+		if cfg.Tools == nil {
+			t.Fatal("accepted YAML without a tool list")
 		}
 
 		for _, p := range []string{

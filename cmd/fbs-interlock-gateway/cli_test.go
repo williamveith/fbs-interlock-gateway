@@ -7,12 +7,14 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/williamveith/fbs-interlock-gateway/internal/config"
 	"github.com/williamveith/fbs-interlock-gateway/internal/configstore"
+	"github.com/williamveith/fbs-interlock-gateway/internal/testutil"
 )
 
 // Capture the real file descriptor used by configuration export without
@@ -78,10 +80,12 @@ func TestConfigCommandRedactionAndPrivateExport(t *testing.T) {
   - interlock_name: A
     ip: 192.0.2.10
     port: 8081
+    switch_id: 0
     password: "` + secret + `"
   - interlock_name: B
     ip: 192.0.2.11
     port: 8082
+    switch_id: 1
 `
 	if err := os.WriteFile(input, []byte(data), 0600); err != nil {
 		t.Fatal(err)
@@ -139,7 +143,7 @@ func TestConfigCommandFailures(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv(dbPathEnv, filepath.Join(dir, "empty.db"))
 	invalid := filepath.Join(dir, "invalid.yaml")
-	if err := os.WriteFile(invalid, []byte("tools: [{}]\n"), 0600); err != nil {
+	if err := os.WriteFile(invalid, []byte("tools: [{switch_id: 0}]\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -180,15 +184,28 @@ func TestStartupFailureDrainsArchiveAndPreservesMigration(t *testing.T) {
 	dir := t.TempDir()
 	db := filepath.Join(dir, "gateway.sqlite3")
 	path := filepath.Join(dir, "legacy.yaml")
-	// A missing TLS identity fails initialization before opening listeners.
+	// Lose a previously valid CA after migration. Failure at startup must
+	// still drain the archive and preserve the authoritative database.
+	identity := testutil.WriteTLSConfig(t, dir)
 	const legacy = `defaults:
   shelly_tls:
-    server_ca_file: missing-ca.pem
-    client_cert_file: missing-cert.pem
-    client_key_file: missing-key.pem
+    server_ca_file: server-ca.crt
+    client_cert_file: gateway-client.crt
+    client_key_file: gateway-client.key
 tools: []
 `
 	if err := os.WriteFile(path, []byte(legacy), 0600); err != nil {
+		t.Fatal(err)
+	}
+	initial, err := configstore.Open(db, configstore.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, migrated, migrationErr := loadOrMigrate(initial, path)
+	if err := initial.Close(); err != nil || !migrated || migrationErr != nil {
+		t.Fatalf("initial migration: %v, close: %v", migrationErr, err)
+	}
+	if err := os.Remove(identity.ServerCAFile); err != nil {
 		t.Fatal(err)
 	}
 	var primary bytes.Buffer
@@ -218,7 +235,7 @@ tools: []
 	}
 	defer store.Close()
 	cfg, migrated, err := loadOrMigrate(store, path)
-	if err != nil || migrated || cfg.Defaults.ShellyTLS.ServerCAFile != filepath.Join(dir, "missing-ca.pem") {
+	if err != nil || migrated || cfg.Defaults.ShellyTLS != identity {
 		t.Fatalf("migration did not survive restart: %v", err)
 	}
 }
@@ -250,7 +267,11 @@ func TestFailedMigrationCanBeCorrected(t *testing.T) {
 	for _, tc := range []struct{ data, want string }{
 		{"tools: [", "legacy config"},
 		{"tools: [{}]", "invalid"},
-		{"tools: [{interlock_name: A, ip: 192.0.2.1, port: 8081, password: short}]", "import legacy config"},
+		{"tool: []", "invalid"},
+		{"tools: [{interlock_name: A, ip: 192.0.2.1, port: 8081}]", "switch_id"},
+		{"tools: []\n---\ntools: []", "one YAML"},
+		{"defaults: {shelly_tls: {server_ca_file: missing, client_cert_file: cert, client_key_file: key}}\ntools: []", "invalid Shelly TLS"},
+		{"tools: [{interlock_name: A, ip: 192.0.2.1, port: 8081, switch_id: 0, password: short}]", "import legacy config"},
 	} {
 		if err := os.WriteFile(path, []byte(tc.data), 0600); err != nil {
 			t.Fatal(err)
@@ -267,5 +288,77 @@ func TestFailedMigrationCanBeCorrected(t *testing.T) {
 	}
 	if cfg, migrated, err := loadOrMigrate(store, path); err != nil || !migrated || cfg.Bind != "127.0.0.1" {
 		t.Fatalf("corrected import did not recover: %v", err)
+	}
+}
+
+func TestImportPreflightPreservesDatabaseAndMirrors(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "gateway.sqlite3")
+	input := filepath.Join(dir, "input.yaml")
+	mirror := filepath.Join(dir, "mirror.yaml")
+	identity := testutil.WriteTLSConfig(t, dir)
+	testutil.WriteTLSConfig(t, filepath.Join(dir, "other"))
+	const tlsPaths = `defaults:
+  shelly_tls:
+    server_ca_file: server-ca.crt
+    client_cert_file: gateway-client.crt
+    client_key_file: gateway-client.key
+`
+	const original = tlsPaths + "tools: [{interlock_name: A, ip: fixture.test, protocol: https, port: 8081, switch_id: 2, enabled: true}]\n"
+	importYAML := func(t *testing.T, data string) error {
+		t.Helper()
+		if err := os.WriteFile(input, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return runConfigImport([]string{"-db", db, "-input", input, "-mirror-config", mirror})
+	}
+	if err := os.WriteFile(mirror, []byte("tools: []\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := importYAML(t, original); err != nil {
+		t.Fatal(err)
+	}
+	store, err := configstore.Open(db, configstore.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	before, err := store.Load()
+	if err != nil || before.Defaults.ShellyTLS != identity || len(before.Tools) != 1 || before.Tools[0].SwitchID != 2 {
+		t.Fatalf("valid import with relative TLS paths: %v", err)
+	}
+	read := func(t *testing.T, path string) string {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	saved, backup := read(t, mirror), read(t, mirror+".bak")
+	for name, data := range map[string]string{
+		"misspelled tools":   strings.Replace(original, "tools:", "tool:", 1),
+		"missing ID":         strings.Replace(original, "switch_id: 2,", "", 1),
+		"null ID":            strings.Replace(original, "switch_id: 2", "switch_id: null", 1),
+		"multiple documents": "tools: []\n---\n" + original,
+		"missing CA":         strings.Replace(tlsPaths, "server-ca.crt", "missing.crt", 1) + "tools: []",
+		"malformed CA":       strings.Replace(original, "server-ca.crt", "gateway-client.key", 1),
+		"mismatched key":     strings.Replace(original, "gateway-client.key", "other/gateway-client.key", 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := importYAML(t, data); err == nil {
+				t.Fatal("invalid import succeeded")
+			}
+			after, err := store.Load()
+			if err != nil || !reflect.DeepEqual(before, after) || saved != read(t, mirror) || backup != read(t, mirror+".bak") {
+				t.Fatalf("failed import changed persisted state: %v", err)
+			}
+		})
+	}
+	if err := importYAML(t, "tools: []\n"); err != nil {
+		t.Fatalf("explicit empty fleet: %v", err)
+	}
+	if cfg, err := store.Load(); err != nil || len(cfg.Tools) != 0 {
+		t.Fatalf("explicit empty fleet was not committed: %v", err)
 	}
 }

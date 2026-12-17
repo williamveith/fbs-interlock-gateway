@@ -201,10 +201,18 @@ func (s *Store) QuickCheck() error {
 }
 
 func (s *Store) Load() (config.Config, error) {
+	// A CLI import can commit on another connection. Keep settings and
+	// tool mappings in the same SQLite snapshot, including an empty fleet.
+	tx, err := s.db.Begin()
+	if err != nil {
+		return config.Config{}, fmt.Errorf("begin configuration read: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
 	var cfg config.Config
 	var updatedAt string
 
-	err := s.db.QueryRow(`
+	err = tx.QueryRow(`
 SELECT bind, timeout_ms, safe_state_on_error,
        server_ca_file, client_cert_file, client_key_file, updated_at
 FROM gateway_settings
@@ -225,7 +233,7 @@ WHERE singleton = 1
 		return config.Config{}, fmt.Errorf("load gateway settings: %w", err)
 	}
 
-	rows, err := s.db.Query(`
+	rows, err := tx.Query(`
 SELECT interlock_name, ip, protocol, port, switch_id,
        username, password, enabled
 FROM tools
@@ -259,6 +267,12 @@ ORDER BY sort_order
 	}
 	if err := rows.Err(); err != nil {
 		return config.Config{}, fmt.Errorf("iterate tools: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return config.Config{}, fmt.Errorf("close tool rows: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return config.Config{}, fmt.Errorf("finish configuration read: %w", err)
 	}
 
 	config.ApplyDefaults(&cfg)
