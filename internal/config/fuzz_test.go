@@ -1,7 +1,6 @@
 package config
 
 import (
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -135,8 +134,8 @@ func FuzzConfigCloneIsolation(f *testing.F) {
 	})
 }
 
-// FuzzConfigYAMLLoad tests the actual file-loading boundary. It intentionally
-// includes syntactically malformed YAML, aliases and relative TLS paths.
+// FuzzConfigYAMLLoad exercises the production YAML parser,
+// TLS path normalization and validation without filesystem I/O.
 func FuzzConfigYAMLLoad(f *testing.F) {
 	f.Add([]byte("bind: 127.0.0.1\ntools: []\n"))
 	f.Add([]byte("defaults:\n  shelly_tls:\n    server_ca_file: ./tls/ca.pem\n    client_cert_file: ./tls/client.pem\n    client_key_file: ./tls/client.key\ntools: []\n"))
@@ -144,25 +143,32 @@ func FuzzConfigYAMLLoad(f *testing.F) {
 	f.Add([]byte("tools: [\n"))
 	f.Add([]byte("a: &a [*a]\ntools: []\n"))
 	f.Add([]byte("tools: !!binary AAEC\n"))
+
+	configDir := "/fuzz-config"
+	if filepath.Separator == '\\' {
+		configDir = `C:\fuzz-config`
+	}
+
 	f.Fuzz(func(t *testing.T, data []byte) {
 		if len(data) > 8192 {
 			t.Skip()
 		}
-		path := filepath.Join(t.TempDir(), "config.yaml")
-		if err := os.WriteFile(path, data, 0600); err != nil {
-			t.Fatal(err)
-		}
-		cfg, err := Load(path)
+
+		cfg, err := decodeConfig(data, configDir)
 		if err != nil {
 			return
 		}
-		for _, p := range []string{cfg.Defaults.ShellyTLS.ServerCAFile, cfg.Defaults.ShellyTLS.ClientCertFile, cfg.Defaults.ShellyTLS.ClientKeyFile} {
+
+		for _, p := range []string{
+			cfg.Defaults.ShellyTLS.ServerCAFile,
+			cfg.Defaults.ShellyTLS.ClientCertFile,
+			cfg.Defaults.ShellyTLS.ClientKeyFile,
+		} {
 			if p != "" && !filepath.IsAbs(p) {
 				t.Fatalf("accepted relative TLS path %q", p)
 			}
 		}
-		// Successful parsing must produce a configuration that can be validated
-		// without panic, irrespective of whether validation subsequently rejects it.
+
 		_ = Validate(cfg)
 	})
 }

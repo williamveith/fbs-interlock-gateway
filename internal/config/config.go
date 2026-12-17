@@ -67,11 +67,9 @@ func cloneString(value *string) *string {
 }
 
 func Load(path string) (Config, error) {
-	var cfg Config
-
 	absoluteConfigPath, err := filepath.Abs(path)
 	if err != nil {
-		return cfg, fmt.Errorf(
+		return Config{}, fmt.Errorf(
 			"resolve config path %q: %w",
 			path,
 			err,
@@ -80,14 +78,20 @@ func Load(path string) (Config, error) {
 
 	data, err := os.ReadFile(absoluteConfigPath)
 	if err != nil {
-		return cfg, err
+		return Config{}, err
 	}
+
+	return decodeConfig(data, filepath.Dir(absoluteConfigPath))
+}
+
+// decodeConfig parses YAML and resolves TLS paths relative to an
+// absolute configuration directory without performing filesystem I/O.
+func decodeConfig(data []byte, configDir string) (Config, error) {
+	var cfg Config
 
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return cfg, err
 	}
-
-	configDir := filepath.Dir(absoluteConfigPath)
 
 	cfg.Defaults.ShellyTLS.ServerCAFile = resolveRelativePath(
 		configDir,

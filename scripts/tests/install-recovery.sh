@@ -40,6 +40,20 @@ for script in "$@"; do
     bash -eu -o pipefail >"$dir/log" 2>&1 <<'RUN' || rc=$?
 source "$root/functions"
 export TMPDIR="$dir"
+
+# Use a real temporary directory, explicitly inside this case, and record the
+# exact path even if begin_install fails before it returns.
+mktemp() {
+  if [[ $# == 1 && $1 == -d ]]; then
+    local backup
+    backup="$(command mktemp -d "$dir/backup.XXXXXX")" || return 1
+    printf '%s\n' "$backup" > "$dir/backup-dir" || return 1
+    printf '%s\n' "$backup"
+  else
+    command mktemp "$@"
+  fi
+}
+
 INSTALL_DIR="$dir/installed application"
 mkdir "$INSTALL_DIR"
 APP=gateway
@@ -122,6 +136,11 @@ case $scenario in
   *) wait_for_admin "$EXPECTED_VERSION" ;;
 esac
 RUN
+    if ! IFS= read -r backup_dir < "$dir/backup-dir" || [[ -z $backup_dir ]]; then
+      echo "Missing backup directory record: $script / $scenario" >&2
+      cat "$dir/log" >&2
+      exit 1
+    fi
     if [[ $scenario == success ]]; then
       [[ $rc == 0 && $(cat "$dir/installed application/gateway") == new ]]
     else
@@ -131,8 +150,13 @@ RUN
         *) [[ -f "$dir/mutated" ]] ;;
       esac
       if [[ $scenario == recovery-failed ]]; then
-        grep -q 'Recovery incomplete' "$dir/log"
-        [[ $(cat "$dir"/*/app) == old && $(cat "$dir"/*/gateway-db) == db ]]
+        if ! grep -Fxq "ERROR: Recovery incomplete. Backups retained at $backup_dir" "$dir/log" ||
+           ! printf 'old\n' | cmp -s - "$backup_dir/app" ||
+           ! printf 'db\n' | cmp -s - "$backup_dir/gateway-db"; then
+          echo "Incomplete recovery did not retain verified backups: $script" >&2
+          cat "$dir/log" >&2
+          exit 1
+        fi
         continue
       fi
       grep -q 'Previous service state recovered' "$dir/log" || { cat "$dir/log"; exit 1; }
@@ -145,7 +169,10 @@ RUN
         [[ $(cat "$dir/main") == active ]]
       fi
     fi
-    if compgen -G "$dir/*/app" >/dev/null; then exit 1; fi
+    if [[ -e "$backup_dir" || -L "$backup_dir" ]]; then
+      echo "Unexpected retained backup: $script / $scenario: $backup_dir" >&2
+      exit 1
+    fi
   done
   echo "Installer recovery passed for $script"
 done

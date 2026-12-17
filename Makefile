@@ -238,8 +238,9 @@ endif
 # ================
 FUZZ_TIME ?= 100s
 FUZZ_PARALLEL ?= 6
+E2E_PYTHON ?= $(if $(wildcard $(BUILD_DIR)/venv/bin/python),$(BUILD_DIR)/venv/bin/python,python3)
 
-.PHONY: \å
+.PHONY: \
 	run \
 	fmt \
 	fmt-check \
@@ -248,6 +249,8 @@ FUZZ_PARALLEL ?= 6
 	staticcheck \
 	govulncheck \
 	fuzz \
+	fuzz-report \
+	fuzz-run \
 	test \
 	test-race \
 	test-update \
@@ -280,7 +283,7 @@ FUZZ_PARALLEL ?= 6
 	release-darwin-arm64 \
 	release-darwin-amd64 \
 	release \
-	sanitize-log \ 
+	sanitize-log \
 	shelly-auth \
 	ca \
 	gateway-cert \
@@ -900,7 +903,7 @@ test-race:
 
 test-e2e:
 	go build $(GO_BUILD_FLAGS) -ldflags "-X main.version=v0.0.0-e2e" -o "$(BUILD_DIR)/test/gateway" $(CMD)
-	python3 scripts/tests/admin_e2e.py "$(BUILD_DIR)/test/gateway"
+	"$(E2E_PYTHON)" scripts/tests/admin_e2e.py "$(BUILD_DIR)/test/gateway"
 
 test-update: $(INSTALL_OUT) $(MACOS_ARM64_INSTALL_OUT)
 	bash scripts/tests/install-recovery.sh "$(INSTALL_OUT)" "$(MACOS_ARM64_INSTALL_OUT)"
@@ -981,6 +984,25 @@ govulncheck:
 	go tool govulncheck ./...
 
 fuzz:
+	@mkdir -p docs/validation/logs
+	@bash -o pipefail -c '{ \
+		printf "%s version=%s commit=%s date=%s\n" "$(APP)" "$(VERSION)" "$(COMMIT)" "$(DATE)"; \
+		printf "fuzz_started=%s fuzztime=%s workers=%s\n" "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(FUZZ_TIME)" "$(FUZZ_PARALLEL)"; \
+		go version; \
+		test_status=0; \
+		$(MAKE) --no-print-directory fuzz-run || test_status=$$?; \
+		printf "fuzz_finished=%s exit_status=%s\n" "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$$test_status"; \
+		exit "$$test_status"; \
+	} 2>&1 | tee "docs/validation/logs/logs-fuzzing.log"; \
+	test_status=$$?; \
+	$(MAKE) --no-print-directory fuzz-report; report_status=$$?; \
+	if [ "$$test_status" -ne 0 ]; then exit "$$test_status"; fi; \
+	exit "$$report_status"'
+
+fuzz-report:
+	@python3 scripts/validation/update_fuzz_report.py
+
+fuzz-run::
 	go test ./internal/updateauth -run='^$$' -fuzz=FuzzParseSignedChecksum -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 	go test ./internal/updateauth -run='^$$' -fuzz=FuzzVerifySignedUpdate -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 	go test ./internal/shelly -run='^$$' -fuzz=FuzzDigestChallenge -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
@@ -1006,7 +1028,7 @@ fuzz:
 	go test ./internal/applog -run='^$$' -fuzz=FuzzTruncateLogRecord -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 	go test ./internal/applog -run='^$$' -fuzz=FuzzLogArchiveWriteExport -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 
-verify: fmt-check tidy-check vet staticcheck test-race test-update scripts-check shellcheck build-check govulncheck
+verify: fmt-check tidy-check vet staticcheck test-race test-update test-e2e scripts-check shellcheck build-check govulncheck
 
 release: \
 	verify \

@@ -7,7 +7,9 @@ config.yaml.bak
 *.db-journal
 *.db-wal
 *.db-shm
+*.lock
 *.patch
 diff.txt
 *.log
 !sanitized-*.log
+!docs/validation/logs/logs-fuzzing.log
