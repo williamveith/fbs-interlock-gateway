@@ -14,8 +14,8 @@ This is a cumulative validation record for the FBS Interlock Gateway. Production
 | Other terminal downstream failures | 24 |
 | Adjusted downstream success | 10,523 / 10,547 (99.77%) |
 | Fuzz targets passed | 24 / 24 (PASS) |
-| Reported fuzz executions | 12,044,541 |
-| New interesting fuzz inputs | 26 |
+| Reported fuzz executions | 116,842,265 |
+| New interesting fuzz inputs | 100 |
 
 Production records extend through December 17, 2026. The extended v4.1.0 window demonstrates consistent response behavior over approximately 53 days. The shorter v4.2.0 window adds explicit request outcomes and resource telemetry. Fuzzing provides complementary evidence about exercised software behaviors under generated inputs but is not a production workload measurement.
 
@@ -194,14 +194,14 @@ Resident memory settled near 30 MiB following initial growth. CPU and heap usage
 
 | Metadata | Value |
 | --- | --- |
-| Build | `v4.2.0-8-g1d5afde-dirty` |
-| Commit | `1d5afde` |
-| Git commit date | 2026-12-17T04:55:57-06:00 |
-| Fuzz started (UTC) | 2026-12-17T13:03:25Z |
-| Fuzz finished (UTC) | 2026-12-17T13:08:00Z |
+| Build | `v4.2.0-9-g86a1588` |
+| Commit | `86a1588` |
+| Git commit date | 2026-12-17T07:30:23-06:00 |
+| Fuzz started (UTC) | 2026-12-17T13:30:42Z |
+| Fuzz finished (UTC) | 2026-12-17T14:11:18Z |
 | Go version | go1.26.12 |
 | OS / architecture | darwin/arm64 |
-| Configured fuzz time | 10s |
+| Configured fuzz time | 100s |
 | Configured workers per target | 6 |
 | Campaign outcome | **PASS** |
 
@@ -211,12 +211,12 @@ Resident memory settled near 30 MiB following initial growth. CPU and heap usage
 | Passed / recorded targets | **24 / 24** |
 | Failed targets | 0 |
 | Incomplete targets | 0 |
-| Reported executions | **12,044,541** |
-| New interesting inputs | 26 |
-| Baseline corpus entries (sum) | 10,898 |
-| Final reported corpus entries (sum) | 10,924 |
+| Reported executions | **116,842,265** |
+| New interesting inputs | 100 |
+| Baseline corpus entries (sum) | 10,924 |
+| Final reported corpus entries (sum) | 11,024 |
 | Targets with progress counters | 24 / 24 |
-| Sum of package test durations | 4 min 11.415 s (24/24 target durations reported) |
+| Sum of package test durations | 40 min 12.471 s (24/24 target durations reported) |
 
 The terminal campaign marker reports successful completion. Counts are the final reported counters per target, not unique inputs or coverage percentages. The duration sum is not an independently measured campaign wall time. A dirty build identifier includes local tracked changes that the commit alone does not identify.
 
@@ -224,22 +224,22 @@ The terminal campaign marker reports successful completion. Counts are the final
 
 | Package | Passed / recorded | Failed | Incomplete | Executions | New interesting |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `internal/updateauth` | 2 / 2 | 0 | 0 | 1,753,708 | 0 |
-| `internal/shelly` | 6 / 6 | 0 | 0 | 1,642,318 | 2 |
-| `internal/fbs` | 2 / 2 | 0 | 0 | 712,665 | 3 |
-| `internal/status` | 1 / 1 | 0 | 0 | 635,430 | 6 |
-| `internal/configstore` | 1 / 1 | 0 | 0 | 16,926 | 9 |
-| `internal/admin` | 6 / 6 | 0 | 0 | 1,750,027 | 2 |
-| `internal/config` | 4 / 4 | 0 | 0 | 3,606,661 | 3 |
-| `internal/applog` | 2 / 2 | 0 | 0 | 1,926,806 | 1 |
-| **Total** | **24 / 24** | 0 | 0 | **12,044,541** | 26 |
+| `internal/updateauth` | 2 / 2 | 0 | 0 | 15,847,218 | 1 |
+| `internal/shelly` | 6 / 6 | 0 | 0 | 18,601,382 | 12 |
+| `internal/fbs` | 2 / 2 | 0 | 0 | 6,841,460 | 3 |
+| `internal/status` | 1 / 1 | 0 | 0 | 5,778,308 | 10 |
+| `internal/configstore` | 1 / 1 | 0 | 0 | 176,413 | 14 |
+| `internal/admin` | 6 / 6 | 0 | 0 | 18,902,934 | 5 |
+| `internal/config` | 4 / 4 | 0 | 0 | 33,732,673 | 53 |
+| `internal/applog` | 2 / 2 | 0 | 0 | 16,961,877 | 2 |
+| **Total** | **24 / 24** | 0 | 0 | **116,842,265** | 100 |
 
 ```mermaid
 xychart-beta
     title "Reported fuzz executions by package"
     x-axis ["updateauth", "shelly", "fbs", "status", "configstore", "admin", "config", "applog"]
-    y-axis "Executions (millions)" 0 --> 4
-    bar [1.754, 1.642, 0.713, 0.635, 0.017, 1.750, 3.607, 1.927]
+    y-axis "Executions (millions)" 0 --> 36
+    bar [15.847, 18.601, 6.841, 5.778, 0.176, 18.903, 33.733, 16.962]
 ```
 
 Execution volume depends on target cost and target count; it is not a package quality ranking.
@@ -248,30 +248,30 @@ Execution volume depends on target cost and target count; it is not a package qu
 
 | Package | Fuzz target | Baseline corpus | Executions | New interesting | Final reported corpus | Test duration | Result |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| `internal/updateauth` | `FuzzParseSignedChecksum` | 294 | 1,579,532 | 0 | 294 | 10.510 s | PASS |
-| `internal/updateauth` | `FuzzVerifySignedUpdate` | 595 | 174,176 | 0 | 595 | 10.373 s | PASS |
-| `internal/shelly` | `FuzzDigestChallenge` | 631 | 257,321 | 0 | 631 | 10.624 s | PASS |
-| `internal/shelly` | `FuzzDigestQuotedChallenge` | 109 | 280,478 | 0 | 109 | 10.570 s | PASS |
-| `internal/shelly` | `FuzzDecodeSwitchStatus` | 545 | 309,180 | 0 | 545 | 10.518 s | PASS |
-| `internal/shelly` | `FuzzShellyHTTPStatus` | 684 | 234,524 | 0 | 684 | 10.497 s | PASS |
-| `internal/shelly` | `FuzzShellyRedirectRejection` | 1,175 | 238,538 | 1 | 1,176 | 10.617 s | PASS |
-| `internal/shelly` | `FuzzRPCURL` | 185 | 322,277 | 1 | 186 | 10.397 s | PASS |
-| `internal/fbs` | `FuzzFBSRequestHandling` | 53 | 395,281 | 1 | 54 | 10.430 s | PASS |
-| `internal/fbs` | `FuzzFBSHTTPWire` | 735 | 317,384 | 2 | 737 | 10.522 s | PASS |
-| `internal/status` | `FuzzStatusRevisionOrdering` | 203 | 635,430 | 6 | 209 | 10.393 s | PASS |
-| `internal/configstore` | `FuzzConfigStoreTransactions` | 239 | 16,926 | 9 | 248 | 10.421 s | PASS |
-| `internal/admin` | `FuzzAdminConfigPut` | 1,083 | 256,129 | 1 | 1,084 | 10.588 s | PASS |
-| `internal/admin` | `FuzzAdminPasswordSemantics` | 253 | 330,583 | 0 | 253 | 10.545 s | PASS |
-| `internal/admin` | `FuzzAdminRequestProtection` | 706 | 230,816 | 0 | 706 | 10.759 s | PASS |
-| `internal/admin` | `FuzzAdminPasswordsAcrossPortChanges` | 239 | 311,237 | 0 | 239 | 10.417 s | PASS |
-| `internal/admin` | `FuzzAdminPasswordsOnPortReuse` | 221 | 321,589 | 1 | 222 | 10.344 s | PASS |
-| `internal/admin` | `FuzzAdminConfigGetOmitsPasswords` | 28 | 299,673 | 0 | 28 | 10.509 s | PASS |
-| `internal/config` | `FuzzConfigValidation` | 436 | 905,226 | 0 | 436 | 10.354 s | PASS |
-| `internal/config` | `FuzzConfigValidateTool` | 366 | 831,526 | 0 | 366 | 10.364 s | PASS |
-| `internal/config` | `FuzzConfigCloneIsolation` | 3 | 1,097,555 | 0 | 3 | 10.328 s | PASS |
-| `internal/config` | `FuzzConfigYAMLLoad` | 2,057 | 772,354 | 3 | 2,060 | 10.671 s | PASS |
-| `internal/applog` | `FuzzTruncateLogRecord` | 5 | 1,860,466 | 0 | 5 | 10.335 s | PASS |
-| `internal/applog` | `FuzzLogArchiveWriteExport` | 53 | 66,340 | 1 | 54 | 10.329 s | PASS |
+| `internal/updateauth` | `FuzzParseSignedChecksum` | 294 | 14,398,434 | 0 | 294 | 100.560 s | PASS |
+| `internal/updateauth` | `FuzzVerifySignedUpdate` | 595 | 1,448,784 | 1 | 596 | 100.517 s | PASS |
+| `internal/shelly` | `FuzzDigestChallenge` | 631 | 2,942,895 | 2 | 633 | 100.596 s | PASS |
+| `internal/shelly` | `FuzzDigestQuotedChallenge` | 109 | 3,332,923 | 2 | 111 | 100.471 s | PASS |
+| `internal/shelly` | `FuzzDecodeSwitchStatus` | 545 | 3,334,373 | 3 | 548 | 100.513 s | PASS |
+| `internal/shelly` | `FuzzShellyHTTPStatus` | 684 | 3,206,262 | 2 | 686 | 100.525 s | PASS |
+| `internal/shelly` | `FuzzShellyRedirectRejection` | 1,176 | 2,657,948 | 3 | 1,179 | 100.563 s | PASS |
+| `internal/shelly` | `FuzzRPCURL` | 186 | 3,126,981 | 0 | 186 | 100.445 s | PASS |
+| `internal/fbs` | `FuzzFBSRequestHandling` | 54 | 3,659,238 | 0 | 54 | 100.554 s | PASS |
+| `internal/fbs` | `FuzzFBSHTTPWire` | 737 | 3,182,222 | 3 | 740 | 100.556 s | PASS |
+| `internal/status` | `FuzzStatusRevisionOrdering` | 209 | 5,778,308 | 10 | 219 | 100.430 s | PASS |
+| `internal/configstore` | `FuzzConfigStoreTransactions` | 248 | 176,413 | 14 | 262 | 100.528 s | PASS |
+| `internal/admin` | `FuzzAdminConfigPut` | 1,084 | 2,802,146 | 1 | 1,085 | 100.677 s | PASS |
+| `internal/admin` | `FuzzAdminPasswordSemantics` | 253 | 3,057,625 | 1 | 254 | 100.429 s | PASS |
+| `internal/admin` | `FuzzAdminRequestProtection` | 706 | 3,289,924 | 0 | 706 | 100.552 s | PASS |
+| `internal/admin` | `FuzzAdminPasswordsAcrossPortChanges` | 239 | 3,335,741 | 0 | 239 | 100.523 s | PASS |
+| `internal/admin` | `FuzzAdminPasswordsOnPortReuse` | 222 | 3,484,994 | 2 | 224 | 100.487 s | PASS |
+| `internal/admin` | `FuzzAdminConfigGetOmitsPasswords` | 28 | 2,932,504 | 1 | 29 | 100.403 s | PASS |
+| `internal/config` | `FuzzConfigValidation` | 436 | 7,433,512 | 1 | 437 | 100.502 s | PASS |
+| `internal/config` | `FuzzConfigValidateTool` | 366 | 7,690,441 | 0 | 366 | 100.413 s | PASS |
+| `internal/config` | `FuzzConfigCloneIsolation` | 3 | 10,393,532 | 0 | 3 | 100.371 s | PASS |
+| `internal/config` | `FuzzConfigYAMLLoad` | 2,060 | 8,215,188 | 52 | 2,112 | 101.040 s | PASS |
+| `internal/applog` | `FuzzTruncateLogRecord` | 5 | 16,293,747 | 0 | 5 | 100.418 s | PASS |
+| `internal/applog` | `FuzzLogArchiveWriteExport` | 54 | 668,130 | 2 | 56 | 100.398 s | PASS |
 
 PASS requires an explicit PASS, a matching successful package result, completed baseline coverage gathering and a progress counter. FAIL and INCOMPLETE remain distinct. This section reflects the latest transcript; it does not certify untested behavior.
 
