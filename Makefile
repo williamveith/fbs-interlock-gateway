@@ -280,6 +280,7 @@ FUZZ_PARALLEL ?= 6
 	release-darwin-arm64 \
 	release-darwin-amd64 \
 	release \
+	sanitize-log \ 
 	shelly-auth \
 	ca \
 	gateway-cert \
@@ -899,14 +900,14 @@ test-race:
 
 test-e2e:
 	go build $(GO_BUILD_FLAGS) -ldflags "-X main.version=v0.0.0-e2e" -o "$(BUILD_DIR)/test/gateway" $(CMD)
-	python3 tests/admin_e2e.py "$(BUILD_DIR)/test/gateway"
+	python3 scripts/tests/admin_e2e.py "$(BUILD_DIR)/test/gateway"
 
 test-update: $(INSTALL_OUT) $(MACOS_ARM64_INSTALL_OUT)
-	bash tests/install-recovery.sh "$(INSTALL_OUT)" "$(MACOS_ARM64_INSTALL_OUT)"
-	bash tests/update-recovery.sh
+	bash scripts/tests/install-recovery.sh "$(INSTALL_OUT)" "$(MACOS_ARM64_INSTALL_OUT)"
+	bash scripts/tests/update-recovery.sh
 	@if command -v pwsh >/dev/null 2>&1; then \
-		pwsh -NoLogo -NoProfile -File tests/update-recovery.ps1 && \
-		pwsh -NoLogo -NoProfile -File tests/install-recovery.ps1; \
+		pwsh -NoLogo -NoProfile -File scripts/tests/update-recovery.ps1 && \
+		pwsh -NoLogo -NoProfile -File scripts/tests/install-recovery.ps1; \
 	else \
 		echo "Skipping Windows recovery tests: pwsh unavailable."; \
 	fi
@@ -1018,6 +1019,18 @@ release: \
 # =========================
 # UTILITIES
 # =========================
+
+sanitize-log:
+	python3 scripts/validation/sanitize_gateway_log.py "$(word 2,$(MAKECMDGOALS))"
+
+ifeq ($(firstword $(MAKECMDGOALS)),sanitize-log)
+ifneq ($(words $(MAKECMDGOALS)),2)
+$(error Usage: make sanitize-log filename.log)
+endif
+.PHONY: $(word 2,$(MAKECMDGOALS))
+$(word 2,$(MAKECMDGOALS)):
+	@:
+endif
 
 shelly-auth:
 	@chmod +x scripts/set-shelly-auth.sh

@@ -2,7 +2,7 @@
 title: "FBS Interlock Gateway"
 subtitle: "Project Overview and Operations Reference"
 author: "William Veith"
-date: "2026-09-04"
+date: "2026-12-17"
 lang: en-US
 ---
 
@@ -67,6 +67,7 @@ lang: en-US
   - [Validation](#validation)
   - [Configuration Ownership](#configuration-ownership)
 - [Development and Validation](#development-and-validation)
+  - [Production Validation](#production-validation)
 - [Building Deployment Packages](#building-deployment-packages)
   - [Prepare Runtime TLS Files](#prepare-runtime-tls-files)
   - [Deployment-Guide PDF Requirements](#deployment-guide-pdf-requirements)
@@ -142,6 +143,7 @@ The Swarm repository is not a fork of the gateway application. Gateway behavior,
 | [Windows Installation and Operations Guide](<docs/deployment guides/Windows Install Instructions.md>) | Windows deployment, Task Scheduler supervision, firewall controls, updates, logging, rollback, and uninstall |
 | [macOS Installation and Operations Guide](<docs/deployment guides/macOS Install Instructions.md>) | macOS deployment, LaunchDaemons, Application Firewall, Packet Filter, updates, logging, rollback, and uninstall |
 | [Shelly Interlock Hardware Guide](<docs/hardware/Shelly Interlock Hardware Guide.md>) | Junction-box materials, per-assembly bills of materials, wiring configurations, label artwork, QR device identity, fabrication, verification, and maintenance |
+| [Production Performance and Validation Report](<docs/validation/Production Performance and Validation Report.md>) | Production request completion, operational success, latency, fault tolerance, restart behavior, and process-health telemetry, with supporting sanitized logs and analysis methodology |
 | [Security Policy](SECURITY.md) | Supported versions, private vulnerability reporting, operational-safety limits, secret handling, coordinated disclosure, and safe-harbor expectations |
 | [`fbs-interlock-gateway-cluster`](https://github.com/williamveith/fbs-interlock-gateway-cluster) | Docker Swarm high-availability deployment, container image assembly, Litestream/Cloudflare R2 persistence, Swarm secrets, physical-node networking, uplink failover, container publication, and cluster recovery operations |
 
@@ -572,6 +574,11 @@ scripts/tls/
 scripts/set-shelly-auth.sh
   Shelly device authentication configuration utility
 
+scripts/validation/
+  sanitize_gateway_log.py
+    pseudonymizes legacy and structured application log exports for
+    publication while preserving performance and diagnostic measurements
+
 services/
   install-recovery.bash.in
     shared installation recovery template
@@ -592,7 +599,7 @@ services/windows/
   production/development installation launchers, PowerShell installer,
   maintenance scripts, startup supervisor, updater, and uninstaller templates
 
-tests/
+scripts/tests/
   admin_e2e.py
     end-to-end Admin UI and API tests
   install-recovery.sh
@@ -611,6 +618,11 @@ docs/
     label artwork
   images/
     system architecture diagram
+  validation/
+    Production Performance and Validation Report.md
+      production performance evaluation, validation results, and methodology
+    logs/
+      sanitized production log exports supporting the validation report
 
 .github/dependabot.yml
   weekly Go-module and GitHub Actions dependency maintenance
@@ -639,7 +651,7 @@ LICENSE
 Go unit tests, regression tests, fuzz tests, benchmarks, and associated fuzz
 corpora are maintained alongside their respective packages under `cmd/` and
 `internal/`. End-to-end and deployment recovery tests are maintained separately
-under `tests/`.
+under `scripts/tests/`.
 
 The generated `pki/` and `build/` directories, local `config.yaml` and
 `config.yaml.bak` files, SQLite journal and shared-memory files, local patches,
@@ -1478,6 +1490,21 @@ make shelly-cert
 Deployment package builds additionally require the PDF toolchain described below because the platform Markdown guides are rendered into the build directories.
 
 The private `pki/` tree is ignored by Git. Do not commit generated CA material, gateway or Shelly private keys, production configuration, or release-signing secrets.
+
+## Production Validation
+
+The [Production Performance and Validation Report](<docs/validation/Production Performance and Validation Report.md>) documents the gateway's observed behavior under actual production workloads and network conditions. It covers request completion, downstream operational reliability, response-time distributions, arrival bursts, fault isolation, restart recovery, and, where available, process-health telemetry.
+
+| Production dataset | Observation period | Matched FBS requests | Recorded response completion | Adjusted operational success |
+| --- | --- | ---: | ---: | ---: |
+| [`v4.1.0-11-g19750ea`](docs/validation/logs/sanitized-logs-20261212T230648Z.log) | October 20 – December 12, 2026 | 11,972 | 100.00% | 99.77% |
+| [`v4.2.0-1-gb730a6c`](docs/validation/logs/sanitized-logs-20261217T080921Z.log) | December 16–17, 2026 | 131 | 100.00% | 100.00% |
+
+Adjusted operational success excludes only requests to interlocks confirmed to be intentionally unplugged, while retaining other downstream failures. The newer dataset also includes CPU, resident memory, Go heap, goroutine, garbage collection, and archive-drop telemetry.
+
+These are observational production results, not controlled saturation tests, independently measured availability, or verification of physical relay state. The two datasets cover different builds, observation periods, and workloads. Refer to the validation report for the complete results, calculation methodology, and limitations.
+
+The supporting exports are maintained under `docs/validation/logs/` and processed using [`scripts/validation/sanitize_gateway_log.py`](scripts/validation/sanitize_gateway_log.py). Raw production logs and private deployment identifiers must not be committed.
 
 # Building Deployment Packages
 
