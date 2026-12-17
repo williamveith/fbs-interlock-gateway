@@ -11,3 +11,4 @@ config.yaml.bak
 diff.txt
 *.log
 !sanitized-*.log
+!docs/validation/logs/fuzzing-logs-*.log

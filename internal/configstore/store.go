@@ -42,7 +42,20 @@ func Open(path string, opts Options) (*Store, error) {
 		return nil, fmt.Errorf("create database directory: %w", err)
 	}
 
-	db, err := sql.Open("sqlite", absolutePath)
+	store, err := openSQLiteStore(absolutePath, opts)
+	if err != nil {
+		return nil, err
+	}
+
+	_ = os.Chmod(absolutePath, 0600)
+
+	return store, nil
+}
+
+// openSQLiteStore initializes the SQLite connection, schema and integrity
+// checks. Open is responsible for resolving and securing on-disk paths.
+func openSQLiteStore(path string, opts Options) (*Store, error) {
+	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite database: %w", err)
 	}
@@ -51,7 +64,7 @@ func Open(path string, opts Options) (*Store, error) {
 
 	store := &Store{
 		db:         db,
-		path:       absolutePath,
+		path:       path,
 		mirrorPath: opts.MirrorPath,
 	}
 
@@ -67,8 +80,6 @@ func Open(path string, opts Options) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-
-	_ = os.Chmod(absolutePath, 0600)
 
 	return store, nil
 }

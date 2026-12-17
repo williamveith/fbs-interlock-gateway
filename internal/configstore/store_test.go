@@ -11,6 +11,67 @@ import (
 	"github.com/williamveith/fbs-interlock-gateway/internal/config"
 )
 
+func TestOpenPreservesDurabilitySettings(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "gateway.sqlite3"), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	var journal string
+	if err := store.db.QueryRow("PRAGMA journal_mode").Scan(&journal); err != nil || journal != "delete" {
+		t.Fatalf("journal_mode = %q, %v; want delete", journal, err)
+	}
+	var synchronous int
+	if err := store.db.QueryRow("PRAGMA synchronous").Scan(&synchronous); err != nil || synchronous != 2 {
+		t.Fatalf("synchronous = %d, %v; want FULL (2)", synchronous, err)
+	}
+	var foreignKeys int
+	if err := store.db.QueryRow("PRAGMA foreign_keys").Scan(&foreignKeys); err != nil || foreignKeys != 1 {
+		t.Fatalf("foreign_keys = %d, %v; want ON (1)", foreignKeys, err)
+	}
+	var busyTimeout int
+	if err := store.db.QueryRow("PRAGMA busy_timeout").Scan(&busyTimeout); err != nil || busyTimeout != 5000 {
+		t.Fatalf("busy_timeout = %d, %v; want 5000", busyTimeout, err)
+	}
+}
+
+func TestInMemoryStoreIsolation(t *testing.T) {
+	first, err := openSQLiteStore(":memory:", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+
+	var seq int
+	var name, filename string
+	if err := first.db.QueryRow("PRAGMA database_list").Scan(&seq, &name, &filename); err != nil || name != "main" || filename != "" {
+		t.Fatalf("database_list = %d, %q, %q, %v; want an in-memory main database", seq, name, filename, err)
+	}
+	var journal string
+	if err := first.db.QueryRow("PRAGMA journal_mode").Scan(&journal); err != nil || journal != "memory" {
+		t.Fatalf("in-memory journal_mode = %q, %v; want memory", journal, err)
+	}
+
+	original := testConfig()
+	if err := first.Initialize(original); err != nil {
+		t.Fatal(err)
+	}
+
+	second, err := openSQLiteStore(":memory:", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+
+	if _, err := second.Load(); !errors.Is(err, ErrUninitialized) {
+		t.Fatalf("independent in-memory store is not empty: %v", err)
+	}
+	if got, err := first.Load(); err != nil || !reflect.DeepEqual(got, original) {
+		t.Fatalf("first store changed after opening second: %v", err)
+	}
+}
+
 func TestStoreRoundTrip(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "gateway.sqlite3")
 	store, err := Open(dbPath, Options{})

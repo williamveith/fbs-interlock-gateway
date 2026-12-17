@@ -238,6 +238,7 @@ endif
 # ================
 FUZZ_TIME ?= 100s
 FUZZ_PARALLEL ?= 6
+E2E_PYTHON ?= $(if $(wildcard $(BUILD_DIR)/venv/bin/python),$(BUILD_DIR)/venv/bin/python,python3)
 
 .PHONY: \
 	run \
@@ -248,6 +249,7 @@ FUZZ_PARALLEL ?= 6
 	staticcheck \
 	govulncheck \
 	fuzz \
+	fuzz-run \
 	test \
 	test-race \
 	test-update \
@@ -900,7 +902,7 @@ test-race:
 
 test-e2e:
 	go build $(GO_BUILD_FLAGS) -ldflags "-X main.version=v0.0.0-e2e" -o "$(BUILD_DIR)/test/gateway" $(CMD)
-	python3 scripts/tests/admin_e2e.py "$(BUILD_DIR)/test/gateway"
+	"$(E2E_PYTHON)" scripts/tests/admin_e2e.py "$(BUILD_DIR)/test/gateway"
 
 test-update: $(INSTALL_OUT) $(MACOS_ARM64_INSTALL_OUT)
 	bash scripts/tests/install-recovery.sh "$(INSTALL_OUT)" "$(MACOS_ARM64_INSTALL_OUT)"
@@ -981,6 +983,10 @@ govulncheck:
 	go tool govulncheck ./...
 
 fuzz:
+	@mkdir -p docs/validation/logs
+	@bash -o pipefail -c '$(MAKE) --no-print-directory fuzz-run 2>&1 | tee "docs/validation/logs/fuzzing-logs-$$(date -u +%Y%m%dT%H%M%SZ).log"'
+
+fuzz-run::
 	go test ./internal/updateauth -run='^$$' -fuzz=FuzzParseSignedChecksum -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 	go test ./internal/updateauth -run='^$$' -fuzz=FuzzVerifySignedUpdate -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
 	go test ./internal/shelly -run='^$$' -fuzz=FuzzDigestChallenge -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)

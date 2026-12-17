@@ -71,6 +71,13 @@ func VerifyUpdateChecksumCommand(args []string) (string, error) {
 		return "", fmt.Errorf("read signature file: %w", err)
 	}
 
+	return verifySignedChecksum(publicKey, checksumBytes, signature, *expectedAsset)
+}
+
+// verifySignedChecksum authenticates the exact checksum bytes before parsing
+// and comparing the asset name. The caller supplies a validated Ed25519 key;
+// the production command obtains it only from the embedded trust material.
+func verifySignedChecksum(publicKey ed25519.PublicKey, checksumBytes, signature []byte, expectedAsset string) (string, error) {
 	if len(signature) != ed25519.SignatureSize {
 		return "", fmt.Errorf(
 			"invalid Ed25519 signature length: got %d bytes, want %d",
@@ -88,11 +95,11 @@ func VerifyUpdateChecksumCommand(args []string) (string, error) {
 		return "", err
 	}
 
-	if asset != *expectedAsset {
+	if asset != expectedAsset {
 		return "", fmt.Errorf(
 			"signed checksum is for asset %q, expected %q",
 			asset,
-			*expectedAsset,
+			expectedAsset,
 		)
 	}
 

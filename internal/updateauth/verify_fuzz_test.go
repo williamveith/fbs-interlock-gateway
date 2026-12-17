@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/sha256"
-	"os"
-	"path/filepath"
 	"testing"
 )
 
@@ -24,32 +22,12 @@ func FuzzVerifySignedUpdate(f *testing.F) {
 	privateKey := ed25519.NewKeyFromSeed(seed[:])
 	publicKey := privateKey.Public().(ed25519.PublicKey)
 
-	// The fuzzer executes inputs serially within each worker process. Reusing
-	// two test-only paths avoids a costly TempDir allocation per iteration;
-	// different fuzz workers create separate directories.
-	dir, err := os.MkdirTemp("", "fbs-update-verify-fuzz-*")
-	if err != nil {
-		f.Fatal(err)
-	}
-	f.Cleanup(func() { _ = os.RemoveAll(dir) })
-	checksumPath := filepath.Join(dir, "payload.sha256")
-	signaturePath := filepath.Join(dir, "payload.sha256.sig")
-
 	f.Fuzz(func(t *testing.T, payload []byte, expectedAsset string) {
 		if len(payload) > 8192 || len(expectedAsset) > 512 {
 			t.Skip()
 		}
-		withTestPublicKey(t, publicKey)
-
 		signature := ed25519.Sign(privateKey, payload)
-		if err := os.WriteFile(checksumPath, payload, 0600); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(signaturePath, signature, 0600); err != nil {
-			t.Fatal(err)
-		}
-		args := []string{"--checksum", checksumPath, "--signature", signaturePath, "--asset", expectedAsset}
-		got, err := VerifyUpdateChecksumCommand(args)
+		got, err := verifySignedChecksum(publicKey, payload, signature, expectedAsset)
 		want, asset, parseErr := parseSignedChecksum(payload)
 		shouldSucceed := parseErr == nil && asset == expectedAsset
 		if shouldSucceed {
@@ -68,23 +46,14 @@ func FuzzVerifySignedUpdate(f *testing.F) {
 		} else {
 			mutatedPayload[0] ^= 0x01
 		}
-		if err := os.WriteFile(checksumPath, mutatedPayload, 0600); err != nil {
-			t.Fatal(err)
-		}
-		if got, err := VerifyUpdateChecksumCommand(args); err == nil {
+		if got, err := verifySignedChecksum(publicKey, mutatedPayload, signature, expectedAsset); err == nil {
 			t.Fatalf("accepted modified bytes with old signature: %q", got)
-		}
-		if err := os.WriteFile(checksumPath, payload, 0600); err != nil {
-			t.Fatal(err)
 		}
 
 		// Same message, corrupted detached signature: also must be rejected.
 		tamperedSignature := bytes.Clone(signature)
 		tamperedSignature[0] ^= 0x80
-		if err := os.WriteFile(signaturePath, tamperedSignature, 0600); err != nil {
-			t.Fatal(err)
-		}
-		if got, err := VerifyUpdateChecksumCommand(args); err == nil {
+		if got, err := verifySignedChecksum(publicKey, payload, tamperedSignature, expectedAsset); err == nil {
 			t.Fatalf("accepted corrupted Ed25519 signature: %q", got)
 		}
 	})

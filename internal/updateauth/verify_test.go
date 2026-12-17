@@ -43,6 +43,30 @@ func TestVerifyUpdateChecksumCommandValidSignature(t *testing.T) {
 	}
 }
 
+// The CLI must reject valid signatures from a key other than its embedded trust key.
+func TestVerifyUpdateChecksumCommandRejectsUntrustedSigner(t *testing.T) {
+	_, untrustedKey := newTestSigningKey(t)
+
+	const (
+		asset    = "fbs-interlock-gateway-linux-amd64"
+		checksum = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	)
+	payload := []byte(checksum + "  " + asset + "\n")
+	signature := ed25519.Sign(untrustedKey, payload)
+
+	checksumPath := writeTestFile(t, "asset.sha256", payload)
+	signaturePath := writeTestFile(t, "asset.sha256.sig", signature)
+
+	got, err := VerifyUpdateChecksumCommand([]string{
+		"--checksum", checksumPath,
+		"--signature", signaturePath,
+		"--asset", asset,
+	})
+	if err == nil || !strings.Contains(err.Error(), "invalid update checksum signature") || got != "" {
+		t.Fatalf("VerifyUpdateChecksumCommand() = %q, %v; want signature rejection", got, err)
+	}
+}
+
 func TestVerifyUpdateChecksumCommandRejectsModifiedChecksum(t *testing.T) {
 
 	publicKey, privateKey := newTestSigningKey(t)
