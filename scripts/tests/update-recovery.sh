@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Exercise the Unix lifecycle in a fresh shell per case with no real supervisor.
 set -euo pipefail
-lifecycle="$(cd "$(dirname "$0")/.." && pwd)/services/update-lifecycle.sh.in"
+lifecycle="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/services/update-lifecycle.sh.in"
 
 if [[ $# == 0 ]]; then
   for scenario in success inactive stage stop backup corrupt rotate replace hash start health database absent log-only failed-recovery signal; do

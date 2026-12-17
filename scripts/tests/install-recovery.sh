@@ -8,7 +8,7 @@ export root
 # Neither an old Admin API nor a different running version is ready.
 (
   # shellcheck source=services/readiness.bash.in
-  source "$(dirname "$0")/../services/readiness.bash.in"
+  source "$(dirname "${BASH_SOURCE[0]}")/../../services/readiness.bash.in"
   ADMIN_STATUS_URL=http://127.0.0.1:18090/api/ready
   export ADMIN_STATUS_URL
   sleep() { :; }

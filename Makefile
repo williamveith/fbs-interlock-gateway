@@ -947,7 +947,7 @@ shellcheck: $(INSTALL_OUT) $(MACOS_ARM64_INSTALL_OUT) $(MACOS_AMD64_INSTALL_OUT)
 		! -path "$(INSTALL_TEMPLATE)" ! -path "$(MACOS_INSTALL_TEMPLATE)" \
 		! -path "$(UPDATE_TEMPLATE)" ! -path "$(MACOS_UPDATE_TEMPLATE)" \
 		-type f \( -name '*.sh' -o -name '*.sh.in' \) \
-		-exec shellcheck {} +
+		-exec shellcheck -x {} +
 
 build-check:
 	mkdir -p "$(BUILD_DIR)/ci"

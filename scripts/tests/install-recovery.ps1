@@ -2,8 +2,8 @@
 # Scheduler, production paths, platform ACLs or firewall settings are used.
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
-$template = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../services/windows/install.ps1.in')
-$shared = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../services/windows/maintenance.ps1.in')
+$template = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../../services/windows/install.ps1.in')
+$shared = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../../services/windows/maintenance.ps1.in')
 . ([scriptblock]::Create($shared))
 $backup = $template.IndexOf('function Backup-Installation')
 $end = $template.IndexOf('function Install-ApplicationFiles')

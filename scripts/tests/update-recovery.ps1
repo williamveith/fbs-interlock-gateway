@@ -2,8 +2,8 @@
 # platform ACL, release-download and health dependencies are simulated.
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
-$template = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../services/windows/update.ps1.in')
-$shared = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../services/windows/maintenance.ps1.in')
+$template = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../../services/windows/update.ps1.in')
+$shared = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../../services/windows/maintenance.ps1.in')
 . ([scriptblock]::Create($shared))
 $helpers = $template.IndexOf("function Assert-GatewayReady")
 $entry = $template.IndexOf("Assert-Administrator", $helpers)
