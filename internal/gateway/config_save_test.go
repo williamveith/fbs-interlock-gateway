@@ -166,3 +166,35 @@ func TestFailedEditKeepsRevision(t *testing.T) {
 		t.Fatal("failed edit advanced the snapshot or revision")
 	}
 }
+
+func TestValidateTLSBeforePersistence(t *testing.T) {
+	valid := gatewayTestTLSConfig(t)
+	saves := 0
+	g := NewWithStore(testConfig("off"), saveFunc(func(config.Config) error { saves++; return nil }), "")
+	_, before := g.EditorSnapshot()
+	badKey := gatewayTestTLSConfig(t).ClientKeyFile
+	for _, change := range []func(*config.ShellyTLSConfig){
+		func(c *config.ShellyTLSConfig) { c.ServerCAFile = "" },
+		func(c *config.ShellyTLSConfig) { c.ClientKeyFile = badKey },
+		func(c *config.ShellyTLSConfig) { c.ClientCertFile = c.ClientKeyFile },
+		func(c *config.ShellyTLSConfig) { c.ServerCAFile = c.ClientKeyFile },
+		func(c *config.ShellyTLSConfig) { c.ClientKeyFile = t.TempDir() },
+		func(c *config.ShellyTLSConfig) { c.ClientCertFile = filepath.Join(t.TempDir(), "missing") },
+	} {
+		cfg := testConfig("on")
+		cfg.Defaults.ShellyTLS = valid
+		change(&cfg.Defaults.ShellyTLS)
+		if err := g.UpdateConfig(cfg); err == nil {
+			t.Fatal("accepted invalid TLS configuration")
+		}
+		if _, after := g.EditorSnapshot(); after != before || saves != 0 || g.RestartRequired() {
+			t.Fatal("rejected TLS edit changed persisted state")
+		}
+	}
+	cfg := testConfig("on")
+	cfg.Defaults.ShellyTLS = valid
+	cfg.Tools[0].Protocol = "https"
+	if err := g.UpdateConfig(cfg); err != nil || saves != 1 {
+		t.Fatalf("valid TLS save: %v, calls=%d", err, saves)
+	}
+}

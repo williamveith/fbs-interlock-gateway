@@ -1,0 +1,40 @@
+function Get-Sha256 {
+    param([Parameter(Mandatory)][string]$Path)
+
+    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+
+function Copy-VerifiedFile {
+    param([string]$Source, [string]$Destination, [string]$ExpectedHash)
+    Copy-Item -LiteralPath $Source -Destination $Destination -Force
+    if ((Get-Sha256 -Path $Destination) -ne $ExpectedHash) {
+        throw "File verification failed for $Destination"
+    }
+}
+
+# Both installers and updaters use the same loopback-only readiness contract.
+function Wait-ForAdminApi {
+    param([string]$ExpectedVersion, [switch]$Recovery, [int]$Attempts = 20)
+
+    if (-not $Recovery -and -not $ExpectedVersion) { return $false }
+    # An older restored release can predate /api/ready.
+    $url = if ($Recovery) { 'http://127.0.0.1:18090/api/status' } else { $AdminStatusUrl }
+    for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
+        try {
+            $response = Invoke-WebRequest -Uri $url -UseBasicParsing -MaximumRedirection 0 -TimeoutSec 2
+            if ($response.StatusCode -eq 200) {
+                if ($Recovery) { return $true }
+                $body = $response.Content
+                if ($body -is [byte[]]) { $body = [Text.Encoding]::UTF8.GetString($body) }
+                if ($body.Trim() -ceq ('{"ready":true,"version":"' + $ExpectedVersion + '"}')) {
+                    return $true
+                }
+            }
+        }
+        catch {
+            # Startup can transiently refuse a connection.
+        }
+        Start-Sleep -Seconds 1
+    }
+    return $false
+}

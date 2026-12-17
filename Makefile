@@ -91,6 +91,8 @@ UNINSTALL_TEMPLATE := $(SERVICE_DIR_LINUX)/uninstall-linux.sh.in
 UNINSTALL_OUT := $(LINUX_DIR)/uninstall.sh
 
 UPDATE_TEMPLATE := $(SERVICE_DIR_LINUX)/update-linux.sh.in
+READINESS := services/readiness.bash.in
+INSTALL_RECOVERY := services/install-recovery.bash.in
 UPDATE_LIFECYCLE := services/update-lifecycle.sh.in
 UPDATE_OUT := $(LINUX_DIR)/update.sh
 
@@ -115,6 +117,7 @@ WINDOWS_LOG_DIR ?= $(WINDOWS_CONFIG_DIR)/logs
 WINDOWS_START_TEMPLATE := $(SERVICE_DIR_WINDOWS)/start.bat.in
 WINDOWS_INSTALL_BAT_TEMPLATE := $(SERVICE_DIR_WINDOWS)/install.bat.in
 WINDOWS_INSTALL_DEV_BAT_TEMPLATE := $(SERVICE_DIR_WINDOWS)/install-dev.bat.in
+WINDOWS_MAINTENANCE := $(SERVICE_DIR_WINDOWS)/maintenance.ps1.in
 WINDOWS_INSTALL_PS1_TEMPLATE := $(SERVICE_DIR_WINDOWS)/install.ps1.in
 WINDOWS_UPDATE_BAT_TEMPLATE := $(SERVICE_DIR_WINDOWS)/update.bat.in
 WINDOWS_UPDATE_PS1_TEMPLATE := $(SERVICE_DIR_WINDOWS)/update.ps1.in
@@ -233,10 +236,10 @@ endif
 # ================
 # TESTING PARAMS
 # ================
-FUZZ_TIME ?= 20s
-FUZZ_PARALLEL ?= 4
+FUZZ_TIME ?= 100s
+FUZZ_PARALLEL ?= 6
 
-.PHONY: \
+.PHONY: \å
 	run \
 	fmt \
 	fmt-check \
@@ -248,6 +251,7 @@ FUZZ_PARALLEL ?= 4
 	test \
 	test-race \
 	test-update \
+	test-e2e \
 	scripts-check \
 	shellcheck \
 	build-check \
@@ -351,7 +355,7 @@ $(SERVICE_OUT): $(SERVICE_TEMPLATE) Makefile
 		-e 's|@SERVICE_GROUP@|$(SERVICE_GROUP)|g' \
 		"$(SERVICE_TEMPLATE)" > "$@"
 
-$(INSTALL_OUT): $(INSTALL_TEMPLATE) Makefile
+$(INSTALL_OUT): $(INSTALL_TEMPLATE) $(INSTALL_RECOVERY) $(READINESS) Makefile
 	mkdir -p "$(LINUX_DIR)"
 	sed \
 		-e 's|@APP@|$(APP)|g' \
@@ -363,6 +367,8 @@ $(INSTALL_OUT): $(INSTALL_TEMPLATE) Makefile
 		-e 's|@SERVICE_GROUP@|$(SERVICE_GROUP)|g' \
 		-e 's|@FBS_SOURCE_IP@|$(FBS_SOURCE_IP)|g' \
 		-e 's|@FBS_PORT_RANGE@|$(FBS_PORT_RANGE)|g' \
+		-e '/^# @READINESS@/r $(READINESS)' \
+		-e '/^# @INSTALL_RECOVERY@/r $(INSTALL_RECOVERY)' \
 		"$(INSTALL_TEMPLATE)" > "$@"
 	chmod +x "$@"
 
@@ -396,13 +402,14 @@ $(UNINSTALL_OUT): $(UNINSTALL_TEMPLATE) Makefile
 		"$(UNINSTALL_TEMPLATE)" > "$@"
 	chmod +x "$@"
 
-$(UPDATE_OUT): $(UPDATE_TEMPLATE) $(UPDATE_LIFECYCLE) Makefile
+$(UPDATE_OUT): $(UPDATE_TEMPLATE) $(UPDATE_LIFECYCLE) $(READINESS) Makefile
 	mkdir -p "$(LINUX_DIR)"
 	sed \
 		-e 's|@APP@|$(APP)|g' \
 		-e 's|@INSTALL_DIR@|$(INSTALL_DIR)|g' \
 		-e 's|@SERVICE_USER@|$(SERVICE_USER)|g' \
 		-e 's|@SERVICE_GROUP@|$(SERVICE_GROUP)|g' \
+		-e '/^# @READINESS@/r $(READINESS)' \
 		"$(UPDATE_TEMPLATE)" > "$@"
 	cat "$(UPDATE_LIFECYCLE)" >> "$@"
 	chmod +x "$@"
@@ -450,7 +457,7 @@ $(WINDOWS_INSTALL_DEV_BAT_OUT): $(WINDOWS_INSTALL_DEV_BAT_TEMPLATE) Makefile
 	mkdir -p "$(WINDOWS_DIR)"
 	cp "$(WINDOWS_INSTALL_DEV_BAT_TEMPLATE)" "$@"
 
-$(WINDOWS_INSTALL_PS1_OUT): $(WINDOWS_INSTALL_PS1_TEMPLATE) Makefile
+$(WINDOWS_INSTALL_PS1_OUT): $(WINDOWS_INSTALL_PS1_TEMPLATE) $(WINDOWS_MAINTENANCE) Makefile
 	mkdir -p "$(WINDOWS_DIR)"
 	sed \
 		-e 's|@APP@|$(APP)|g' \
@@ -462,6 +469,7 @@ $(WINDOWS_INSTALL_PS1_OUT): $(WINDOWS_INSTALL_PS1_TEMPLATE) Makefile
 		-e 's|@WINDOWS_LOG_DIR@|$(WINDOWS_LOG_DIR)|g' \
 		-e 's|@FBS_SOURCE_IP@|$(FBS_SOURCE_IP)|g' \
 		-e 's|@FBS_PORT_RANGE@|$(FBS_PORT_RANGE)|g' \
+		-e '/^# @WINDOWS_MAINTENANCE@/r $(WINDOWS_MAINTENANCE)' \
 		"$(WINDOWS_INSTALL_PS1_TEMPLATE)" > "$@"
 
 $(WINDOWS_UPDATE_BAT_OUT): $(WINDOWS_UPDATE_BAT_TEMPLATE) Makefile
@@ -471,13 +479,14 @@ $(WINDOWS_UPDATE_BAT_OUT): $(WINDOWS_UPDATE_BAT_TEMPLATE) Makefile
 		-e 's|@WINDOWS_LOG_DIR@|$(WINDOWS_LOG_DIR)|g' \
 		"$(WINDOWS_UPDATE_BAT_TEMPLATE)" > "$@"
 
-$(WINDOWS_UPDATE_PS1_OUT): $(WINDOWS_UPDATE_PS1_TEMPLATE) Makefile
+$(WINDOWS_UPDATE_PS1_OUT): $(WINDOWS_UPDATE_PS1_TEMPLATE) $(WINDOWS_MAINTENANCE) Makefile
 	mkdir -p "$(WINDOWS_DIR)"
 	sed \
 		-e 's|@APP@|$(APP)|g' \
 		-e 's|@WINDOWS_INSTALL_DIR@|$(WINDOWS_INSTALL_DIR)|g' \
 		-e 's|@WINDOWS_DB_PATH@|$(WINDOWS_DB_PATH)|g' \
 		-e 's|@WINDOWS_LOG_DIR@|$(WINDOWS_LOG_DIR)|g' \
+		-e '/^# @WINDOWS_MAINTENANCE@/r $(WINDOWS_MAINTENANCE)' \
 		"$(WINDOWS_UPDATE_PS1_TEMPLATE)" > "$@"
 
 $(WINDOWS_UNINSTALL_BAT_OUT): $(WINDOWS_UNINSTALL_BAT_TEMPLATE) Makefile
@@ -499,7 +508,7 @@ $(WINDOWS_UNINSTALL_PS1_OUT): $(WINDOWS_UNINSTALL_PS1_TEMPLATE) Makefile
 windows-deployment-files: $(WINDOWS_DEPLOYMENT_FILES)
 
 
-$(MACOS_ARM64_INSTALL_OUT) $(MACOS_AMD64_INSTALL_OUT): $(MACOS_INSTALL_TEMPLATE) Makefile
+$(MACOS_ARM64_INSTALL_OUT) $(MACOS_AMD64_INSTALL_OUT): $(MACOS_INSTALL_TEMPLATE) $(INSTALL_RECOVERY) $(READINESS) Makefile
 	mkdir -p "$(@D)"
 	sed \
 		-e 's|@APP@|$(APP)|g' \
@@ -516,6 +525,8 @@ $(MACOS_ARM64_INSTALL_OUT) $(MACOS_AMD64_INSTALL_OUT): $(MACOS_INSTALL_TEMPLATE)
 		-e 's|@MACOS_PF_ANCHOR_PATH@|$(MACOS_PF_ANCHOR_PATH)|g' \
 		-e 's|@FBS_SOURCE_IP@|$(FBS_SOURCE_IP)|g' \
 		-e 's|@FBS_PORT_RANGE@|$(FBS_PORT_RANGE)|g' \
+		-e '/^# @READINESS@/r $(READINESS)' \
+		-e '/^# @INSTALL_RECOVERY@/r $(INSTALL_RECOVERY)' \
 		"$(MACOS_INSTALL_TEMPLATE)" > "$@"
 	chmod +x "$@"
 
@@ -562,7 +573,7 @@ $(MACOS_ARM64_PLIST_OUT) $(MACOS_AMD64_PLIST_OUT): $(MACOS_PLIST_TEMPLATE) Makef
 		-e 's|@MACOS_LAUNCHD_LABEL@|$(MACOS_LAUNCHD_LABEL)|g' \
 		"$(MACOS_PLIST_TEMPLATE)" > "$@"
 
-$(MACOS_ARM64_UPDATE_OUT) $(MACOS_AMD64_UPDATE_OUT): $(MACOS_UPDATE_TEMPLATE) $(UPDATE_LIFECYCLE) Makefile
+$(MACOS_ARM64_UPDATE_OUT) $(MACOS_AMD64_UPDATE_OUT): $(MACOS_UPDATE_TEMPLATE) $(UPDATE_LIFECYCLE) $(READINESS) Makefile
 	mkdir -p "$(@D)"
 	sed \
 		-e 's|@APP@|$(APP)|g' \
@@ -572,6 +583,7 @@ $(MACOS_ARM64_UPDATE_OUT) $(MACOS_AMD64_UPDATE_OUT): $(MACOS_UPDATE_TEMPLATE) $(
 		-e 's|@MACOS_SERVICE_USER@|$(MACOS_SERVICE_USER)|g' \
 		-e 's|@MACOS_SERVICE_GROUP@|$(MACOS_SERVICE_GROUP)|g' \
 		-e 's|@MACOS_LAUNCHD_LABEL@|$(MACOS_LAUNCHD_LABEL)|g' \
+		-e '/^# @READINESS@/r $(READINESS)' \
 		"$(MACOS_UPDATE_TEMPLATE)" > "$@"
 	cat "$(UPDATE_LIFECYCLE)" >> "$@"
 	chmod +x "$@"
@@ -885,15 +897,21 @@ staticcheck:
 test-race:
 	go test -race -cover -count=10 ./...
 
-test-update:
+test-e2e:
+	go build $(GO_BUILD_FLAGS) -ldflags "-X main.version=v0.0.0-e2e" -o "$(BUILD_DIR)/test/gateway" $(CMD)
+	python3 tests/admin_e2e.py "$(BUILD_DIR)/test/gateway"
+
+test-update: $(INSTALL_OUT) $(MACOS_ARM64_INSTALL_OUT)
+	bash tests/install-recovery.sh "$(INSTALL_OUT)" "$(MACOS_ARM64_INSTALL_OUT)"
 	bash tests/update-recovery.sh
 	@if command -v pwsh >/dev/null 2>&1; then \
-		pwsh -NoLogo -NoProfile -File tests/update-recovery.ps1; \
+		pwsh -NoLogo -NoProfile -File tests/update-recovery.ps1 && \
+		pwsh -NoLogo -NoProfile -File tests/install-recovery.ps1; \
 	else \
 		echo "Skipping Windows recovery tests: pwsh unavailable."; \
 	fi
 
-scripts-check:
+scripts-check: $(WINDOWS_INSTALL_PS1_OUT) $(WINDOWS_UPDATE_PS1_OUT)
 	bash -n scripts/*.sh
 	bash -n scripts/tls/*.sh
 	bash -n \
@@ -907,7 +925,7 @@ scripts-check:
 		"$(MACOS_UNINSTALL_TEMPLATE)" \
 		"$(MACOS_UPDATE_TEMPLATE)"
 	@if command -v pwsh >/dev/null 2>&1; then \
-		pwsh -NoLogo -NoProfile -Command '$$failed = $$false; foreach ($$path in @("$(WINDOWS_INSTALL_PS1_TEMPLATE)", "$(WINDOWS_UPDATE_PS1_TEMPLATE)", "$(WINDOWS_UNINSTALL_PS1_TEMPLATE)")) { $$tokens = $$null; $$errors = $$null; [void][System.Management.Automation.Language.Parser]::ParseFile($$path, [ref]$$tokens, [ref]$$errors); foreach ($$parseError in $$errors) { Write-Error ($$path + ": " + $$parseError.Message); $$failed = $$true } }; if ($$failed) { exit 1 }'; \
+		pwsh -NoLogo -NoProfile -Command '$$failed = $$false; foreach ($$path in @("$(WINDOWS_INSTALL_PS1_OUT)", "$(WINDOWS_UPDATE_PS1_OUT)", "$(WINDOWS_UNINSTALL_PS1_TEMPLATE)")) { $$tokens = $$null; $$errors = $$null; [void][System.Management.Automation.Language.Parser]::ParseFile($$path, [ref]$$tokens, [ref]$$errors); foreach ($$parseError in $$errors) { Write-Error ($$path + ": " + $$parseError.Message); $$failed = $$true } }; if ($$failed) { exit 1 }'; \
 	else \
 		echo "Skipping PowerShell syntax validation: pwsh unavailable."; \
 	fi
@@ -921,10 +939,11 @@ scripts-check:
 		echo "Skipping plist validation: plutil and python3 unavailable."; \
 	fi
 
-# Check the complete self-contained Unix updaters, including their shared tail.
-shellcheck: $(UPDATE_OUT) $(MACOS_ARM64_UPDATE_OUT) $(MACOS_AMD64_UPDATE_OUT)
-	shellcheck "$(UPDATE_OUT)" "$(MACOS_ARM64_UPDATE_OUT)" "$(MACOS_AMD64_UPDATE_OUT)"
+# Check the generated Unix scripts including shared recovery and readiness code.
+shellcheck: $(INSTALL_OUT) $(MACOS_ARM64_INSTALL_OUT) $(MACOS_AMD64_INSTALL_OUT) $(UPDATE_OUT) $(MACOS_ARM64_UPDATE_OUT) $(MACOS_AMD64_UPDATE_OUT)
+	shellcheck $(INSTALL_OUT) $(MACOS_ARM64_INSTALL_OUT) $(MACOS_AMD64_INSTALL_OUT) "$(UPDATE_OUT)" "$(MACOS_ARM64_UPDATE_OUT)" "$(MACOS_AMD64_UPDATE_OUT)"
 	find scripts services \
+		! -path "$(INSTALL_TEMPLATE)" ! -path "$(MACOS_INSTALL_TEMPLATE)" \
 		! -path "$(UPDATE_TEMPLATE)" ! -path "$(MACOS_UPDATE_TEMPLATE)" \
 		-type f \( -name '*.sh' -o -name '*.sh.in' \) \
 		-exec shellcheck {} +

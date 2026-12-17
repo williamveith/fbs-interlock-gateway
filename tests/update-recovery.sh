@@ -32,6 +32,8 @@ rc=0
 bash -eu -o pipefail >"$root/log" 2>&1 <<'RUN' || rc=$?
 CURRENT_SHA=old
 EXPECTED_SHA=new
+CANDIDATE_VERSION=v1.1.0
+extract_version() { echo v1.0.0; }
 UPDATE_REQUIRED=true
 if [[ $scenario == log-only ]]; then UPDATE_REQUIRED=false; fi
 cleanup() { touch "$root/cleaned"; }
@@ -54,6 +56,9 @@ start_gateway() {
   fi
 }
 wait_for_admin() {
+  if [[ $(cat "$CURRENT_BIN") == new ]]; then
+    [[ "$1" == v1.1.0 ]] || return 1
+  fi
   [[ $scenario != failed-recovery ]] &&
     [[ $scenario != health || $(cat "$CURRENT_BIN") == old ]]
 }

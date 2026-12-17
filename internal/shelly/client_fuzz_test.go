@@ -21,6 +21,8 @@ import (
 func FuzzDecodeSwitchStatus(f *testing.F) {
 	for _, data := range [][]byte{
 		[]byte(`{"id":0,"output":true}`),
+		[]byte(`{"id":0,"output":false,"output":true}`),
+		[]byte(`{"id":0,"output":true,"error":{"code":-1}}`),
 		[]byte(`{"id":0,"output":false,"source":"init"}`),
 		[]byte(`{"id":1,"output":true}`),
 		[]byte(`{}`), []byte(`null`), []byte(`[]`),

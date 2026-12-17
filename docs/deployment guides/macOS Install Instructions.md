@@ -416,7 +416,7 @@ The installer performs the following operations.
 - Explicitly enables the main LaunchDaemon before bootstrapping it into `launchd`
 - Uses a ten-second restart throttle
 - Uses a 30-second exit timeout and restrictive process umask
-- Starts the gateway immediately and waits for the Admin API health check
+- Starts the gateway and checks that `/api/ready` reports the installed version after all enabled FBS ports bind
 - Installs the update LaunchDaemon only in production mode
 - Schedules production updates at minute 17 of every hour
 - Restores prior enabled/loaded state during installation rollback when possible
@@ -453,6 +453,8 @@ Before replacing an existing installation, the installer backs up the currently 
 If Packet Filter validation, LaunchDaemon loading, Admin API health validation, or SQLite validation fails, the installer restores the previous executable, service/network files, and database and attempts to restart the previous installation.
 
 The preserved YAML rollback mirror and installed TLS files are not replaced during normal installation.
+
+If installation fails, check the recovery message before retrying. An incomplete backup is never used for automatic restoration. If rollback fails, the installer prints the backup location. Restrict access to the retained files because they can contain private keys and device credentials.
 
 # Installed Layout
 
@@ -811,7 +813,7 @@ When either file reaches `10 MiB`, it:
 - Shifts existing numbered archives
 - Retains up to 30 compressed archives
 - Creates a new service-owned log file
-- Restarts the gateway and verifies the Admin API
+- Restarts the gateway and checks the expected version at `/api/ready`
 
 ## Run maintenance manually
 

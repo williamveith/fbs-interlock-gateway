@@ -12,7 +12,7 @@ import (
 	"github.com/williamveith/fbs-interlock-gateway/internal/admin"
 	"github.com/williamveith/fbs-interlock-gateway/internal/config"
 	"github.com/williamveith/fbs-interlock-gateway/internal/fbs"
-	"github.com/williamveith/fbs-interlock-gateway/internal/process"
+	"github.com/williamveith/fbs-interlock-gateway/internal/httpserver"
 	"github.com/williamveith/fbs-interlock-gateway/internal/shelly"
 	"github.com/williamveith/fbs-interlock-gateway/internal/status"
 )
@@ -93,6 +93,10 @@ func (g *Gateway) SetLogExporter(exporter admin.LogExporter) {
 }
 
 func (g *Gateway) Run(ctx context.Context) error {
+	return g.RunVersion(ctx, "dev")
+}
+
+func (g *Gateway) RunVersion(ctx context.Context, version string) error {
 	g.mu.RLock()
 
 	cfg := g.active
@@ -118,56 +122,53 @@ func (g *Gateway) Run(ctx context.Context) error {
 
 	restartRequested := make(chan struct{}, 1)
 
-	errCh := make(chan error, len(cfg.Tools)+1)
-
-	var wg sync.WaitGroup
-
+	// Reserve every socket before serving traffic. Never terminate another
+	// process to make a conflicting bind succeed.
+	var listeners []*httpserver.Bound
+	abort := func(err error) error {
+		if errors.Is(err, context.Canceled) {
+			err = nil
+		}
+		for _, l := range listeners {
+			err = errors.Join(err, l.Close())
+		}
+		return err
+	}
+	fbsServer := fbs.NewServer(cfg.Bind, g.SafeOutput(), g.shelly, g.statusStore)
+	for _, tool := range cfg.Tools {
+		if !tool.Enabled {
+			continue
+		}
+		l, err := fbsServer.BindTool(runCtx, tool)
+		if err != nil {
+			return abort(err)
+		}
+		listeners = append(listeners, l)
+	}
+	enabledCount := len(listeners)
 	if adminAddr != "" {
 		adminServer := admin.New(adminAddr, g, g.shelly, g.statusStore, restartRequested)
 		adminServer.SetLogExporter(logExporter)
-
-		wg.Add(1)
-
-		go func() {
-			defer wg.Done()
-
-			if err := adminServer.Run(runCtx); err != nil {
-				errCh <- err
-			}
-		}()
-	} else {
-		log.Printf("admin UI disabled")
+		l, err := adminServer.Bind(runCtx, version)
+		if err != nil {
+			return abort(err)
+		}
+		listeners = append(listeners, l)
+	}
+	if runCtx.Err() != nil {
+		return abort(nil)
 	}
 
-	fbsServer := fbs.NewServer(cfg.Bind, g.SafeOutput(), g.shelly, g.statusStore)
-
-	enabledCount := 0
-
-	for _, tool := range cfg.Tools {
-		if !tool.Enabled {
-			log.Printf("tool=%s port=%d disabled; skipping", tool.InterlockName, tool.Port)
-			continue
-		}
-
-		enabledCount++
-		if err := process.KillPort(tool.Port); err != nil {
-			log.Printf("warning: failed to clear port %d for tool=%s: %v", tool.Port, tool.InterlockName, err)
-		}
-
-		tool := tool
-
-		wg.Add(1)
-
-		go func() {
-			defer wg.Done()
-
-			if err := fbsServer.RunToolServer(runCtx, tool); err != nil {
+	errCh := make(chan error, len(listeners))
+	var wg sync.WaitGroup
+	for _, l := range listeners {
+		wg.Go(func() {
+			if err := l.Serve(runCtx); err != nil {
 				errCh <- err
 			}
-		}()
+		})
 	}
-
-	log.Printf("fbs-interlock-gateway started with %d enabled tool(s)", enabledCount)
+	log.Printf("fbs-interlock-gateway started with %d enabled tool(s) admin=%q", enabledCount, adminAddr)
 
 	var runErr error
 	select {
@@ -258,6 +259,9 @@ func (g *Gateway) replaceConfigLocked(newCfg config.Config) (string, error) {
 
 	if err := config.Validate(newCfg); err != nil {
 		return "", fmt.Errorf("invalid config: %w", err)
+	}
+	if err := shelly.ValidateTLSConfig(newCfg.Defaults.ShellyTLS); err != nil {
+		return "", fmt.Errorf("invalid Shelly TLS configuration: %w", err)
 	}
 	if g.persistence == nil {
 		return "", fmt.Errorf("failed to write config: no configuration persistence store configured")

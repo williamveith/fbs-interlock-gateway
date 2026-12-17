@@ -424,7 +424,7 @@ Other ordinary local users are not granted direct access to the authoritative da
 - Starts the gateway task after installation.
 - Registers **FBS Interlock Gateway Update** under `SYSTEM` only in production mode.
 - Removes the managed update task and updater scripts in development mode.
-- Waits for the Admin API to become healthy after starting the gateway.
+- Checks that `/api/ready` reports the installed version after all enabled FBS ports bind.
 - Verifies that `gateway.sqlite3` exists and is non-empty after startup.
 - Reapplies the restricted database ACL after creation.
 
@@ -457,6 +457,8 @@ The installer captures the existing gateway executable, scripts, task definition
 If installation fails after replacement, the installer removes transient SQLite sidecar files, restores the prior `gateway.sqlite3` when it existed, restores the previous managed executable and task state, and reapplies the database ACL when possible.
 
 The preserved YAML rollback mirror and installed TLS files are not replaced during normal reinstallation.
+
+If installation fails, check the recovery message before retrying. An incomplete backup is never used for automatic restoration. If rollback fails, the installer prints the backup location. Restrict access to the retained files because they can contain private keys and device credentials.
 
 # Installed Layout
 
@@ -825,7 +827,7 @@ The updater:
 12. Rotates oversized gateway logs.
 13. Installs and verifies the replacement executable.
 14. Starts the gateway task only if it was running before maintenance.
-15. Waits for the Admin API and verifies that the SQLite database remains present and non-empty.
+15. Checks the expected version at `/api/ready` and verifies that the SQLite database remains present and non-empty.
 16. Restores both the previous executable and previous SQLite database/ACL when the post-update health or database check fails.
 
 If maintenance fails after shutdown, the updater attempts to restore the previous service state. A failed update reports failure even after a successful rollback. If recovery also fails, preserve the reported backups and inspect the service logs before retrying. A power interruption or forced termination can require manual recovery.

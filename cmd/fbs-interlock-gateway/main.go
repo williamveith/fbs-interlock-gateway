@@ -137,7 +137,7 @@ func runGateway(args []string) (runErr error) {
 
 	stopHealth := applog.StartHealthLog(asyncArchive)
 	defer stopHealth()
-	return app.Run(ctx)
+	return app.RunVersion(ctx, version)
 }
 
 func loadOrMigrate(store *configstore.Store, legacyConfigPath string) (config.Config, bool, error) {

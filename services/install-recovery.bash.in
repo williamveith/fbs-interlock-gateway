@@ -1,0 +1,82 @@
+# Shared by the self-contained Linux and macOS installers (Bash 3.2).
+# Never restore a partial snapshot. Until every copy has been verified the
+# original files are untouched and only the supervisor state needs recovery.
+backup_path() {
+  local path="$1" key="$2"
+  if [[ -L "$path" || ( -e "$path" && ! -f "$path" ) ]]; then
+    echo "Refusing non-regular installation file: $path" >&2
+    return 1
+  fi
+  if [[ -f "$path" ]]; then
+    cp -a "$path" "$BACKUP_DIR/$key"
+    cmp "$path" "$BACKUP_DIR/$key"
+  else
+    : > "$BACKUP_DIR/$key.absent"
+  fi
+  SNAPSHOT_PATHS[SNAPSHOT_COUNT]="$path"
+  SNAPSHOT_KEYS[SNAPSHOT_COUNT]="$key"
+  SNAPSHOT_COUNT=$((SNAPSHOT_COUNT+1))
+}
+
+restore_snapshot() {
+  local i path backup
+  for ((i=0; i<SNAPSHOT_COUNT; i++)); do
+    path="${SNAPSHOT_PATHS[i]}"
+    backup="$BACKUP_DIR/${SNAPSHOT_KEYS[i]}"
+    if [[ -f "$backup.absent" ]]; then
+      rm -f "$path" || return 1
+    else
+      [[ -f "$backup" ]] || return 1
+      if ! cmp -s "$backup" "$path" || [[ -L "$path" ]]; then
+        rm -f "$path" || return 1
+        cp -a "$backup" "$path" || return 1
+        cmp "$backup" "$path" || return 1
+      fi
+    fi
+  done
+}
+
+finish_install() {
+  local rc=$?
+  trap - EXIT
+  trap '' HUP INT TERM
+  set +e
+  if [[ "$INSTALL_COMMITTED" != true ]]; then
+    if [[ "$rc" == 0 ]]; then rc=1; fi
+    echo "Installation failed. Recovering the previous gateway." >&2
+    if ! rollback_install; then
+      echo "ERROR: Recovery incomplete. Backups retained at $BACKUP_DIR" >&2
+      exit "$rc"
+    fi
+    echo "Previous service state recovered." >&2
+  fi
+  rm -rf "$BACKUP_DIR"
+  exit "$rc"
+}
+
+begin_install() {
+  local suffix command_name
+  [[ -n "$EXPECTED_VERSION" ]] || { echo "No candidate version." >&2; return 1; }
+  for command_name in curl cmp; do
+    command -v "$command_name" >/dev/null || { echo "Missing $command_name" >&2; return 1; }
+  done
+  SNAPSHOT_COUNT=0
+  INSTALL_COMMITTED=false
+  REPLACING=false
+  BACKUP_DIR="$(mktemp -d)"
+  trap finish_install EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+
+  stop_for_install
+  backup_platform
+  backup_path "$CONFIG_PATH" config
+  backup_path "$SERVER_CA_PATH" ca
+  backup_path "$CLIENT_CERT_PATH" client-cert
+  backup_path "$CLIENT_KEY_PATH" client-key
+  for suffix in "" -journal -wal -shm; do
+    backup_path "${DB_PATH}${suffix}" "gateway-db${suffix}"
+  done
+  REPLACING=true
+}

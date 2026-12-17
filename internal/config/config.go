@@ -196,7 +196,7 @@ func validateConfig(cfg Config, enabledOnly bool) error {
 		httpsRequired = httpsRequired || ToolProtocol(tool) == "https"
 	}
 
-	if httpsRequired {
+	if httpsRequired || cfg.Defaults.ShellyTLS.Configured() {
 		return validateTLSConfig(cfg.Defaults.ShellyTLS)
 	}
 	return nil
@@ -259,17 +259,25 @@ func validateToolProtocol(tool Tool) error {
 	}
 }
 
+// Configured also covers partial configurations. The Shelly transport loads
+// TLS material at startup even when every current tool uses plain HTTP.
+func (c ShellyTLSConfig) Configured() bool {
+	return strings.TrimSpace(c.ServerCAFile) != "" ||
+		strings.TrimSpace(c.ClientCertFile) != "" ||
+		strings.TrimSpace(c.ClientKeyFile) != ""
+}
+
 func validateTLSConfig(tlsConfig ShellyTLSConfig) error {
 	if strings.TrimSpace(tlsConfig.ServerCAFile) == "" {
-		return errors.New("defaults.shelly_tls.server_ca_file is required when HTTPS is enabled")
+		return errors.New("defaults.shelly_tls.server_ca_file is required when HTTPS is enabled or TLS files are configured")
 	}
 
 	if strings.TrimSpace(tlsConfig.ClientCertFile) == "" {
-		return errors.New("defaults.shelly_tls.client_cert_file is required when HTTPS is enabled")
+		return errors.New("defaults.shelly_tls.client_cert_file is required when HTTPS is enabled or TLS files are configured")
 	}
 
 	if strings.TrimSpace(tlsConfig.ClientKeyFile) == "" {
-		return errors.New("defaults.shelly_tls.client_key_file is required when HTTPS is enabled")
+		return errors.New("defaults.shelly_tls.client_key_file is required when HTTPS is enabled or TLS files are configured")
 	}
 
 	return nil

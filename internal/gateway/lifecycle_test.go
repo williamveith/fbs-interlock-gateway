@@ -3,7 +3,9 @@ package gateway
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -53,5 +55,51 @@ func TestCanceledMergeDoesNotPersist(t *testing.T) {
 	saved, after := g.EditorSnapshot()
 	if !errors.Is(err, context.Canceled) || after != before || saved.Tools[0].Port != 8081 || g.RestartRequired() {
 		t.Fatalf("canceled edit changed saved state: %v", err)
+	}
+}
+
+// An intentionally empty fleet must remain manageable. Use a test-only
+// loopback port and the normal allowed Host header for the Admin middleware.
+func TestReadinessForEmptyFleet(t *testing.T) {
+	reservation, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := reservation.Addr().String()
+	if err := reservation.Close(); err != nil {
+		t.Fatal(err)
+	}
+	g := NewWithStore(config.Config{}, nil, addr)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	done := make(chan error, 1)
+	go func() { done <- g.RunVersion(ctx, "v1.2.3") }()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	for {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/api/ready", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Host = "127.0.0.1:18090"
+		res, err := http.DefaultClient.Do(req)
+		if err == nil {
+			defer res.Body.Close()
+			// Both Unix and Windows maintenance scripts verify this compact response.
+			body, err := io.ReadAll(res.Body)
+			if err != nil || res.StatusCode != http.StatusOK || string(body) != "{\"ready\":true,\"version\":\"v1.2.3\"}\n" ||
+				!strings.Contains(res.Header.Get("Cache-Control"), "no-store") {
+				t.Fatalf("readiness %d %q: %v", res.StatusCode, body, err)
+			}
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("no readiness: %v", err)
+		case <-time.After(5 * time.Millisecond):
+		}
 	}
 }

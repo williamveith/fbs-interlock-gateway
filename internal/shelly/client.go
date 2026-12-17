@@ -163,7 +163,7 @@ func newClient(
 		ExpectContinueTimeout: time.Second,
 	}
 
-	if tlsConfigured(tlsConfig) {
+	if tlsConfig.Configured() {
 		clientTLSConfig, err := loadTLSConfig(tlsConfig)
 		if err != nil {
 			return nil, err
@@ -337,24 +337,77 @@ func decodeSwitchStatus(body []byte, expectedID int) (SwitchStatus, error) {
 		return SwitchStatus{}, fmt.Errorf("shelly status response exceeds %d bytes", maxResponseBodyBytes)
 	}
 
-	var response struct {
-		ID     *int  `json:"id"`
-		Output *bool `json:"output"`
-	}
+	var response switchReply
 	if err := json.Unmarshal(body, &response); err != nil {
-		return SwitchStatus{}, fmt.Errorf("decode Shelly status response: %w", err)
+		return SwitchStatus{}, errors.New("invalid Shelly status response")
 	}
-	if response.ID == nil || response.Output == nil {
+	if !response.ID.set || !response.Output.set {
 		return SwitchStatus{}, errors.New("shelly status response missing id or output")
 	}
-	if *response.ID != expectedID {
+	if response.ID.value != expectedID {
 		return SwitchStatus{}, fmt.Errorf(
 			"shelly status response switch ID %d does not match requested ID %d",
-			*response.ID, expectedID,
+			response.ID.value, expectedID,
 		)
 	}
 
-	return SwitchStatus{ID: *response.ID, Output: *response.Output}, nil
+	return SwitchStatus{ID: response.ID.value, Output: response.Output.value}, nil
+}
+
+// encoding/json normally overwrites repeated fields. Value fields with a
+// custom decoder see each occurrence (including null and case aliases).
+// Unknown telemetry is skipped by the same bounded pass over the object.
+type switchReply struct {
+	ID     rpcID      `json:"id"`
+	Output rpcBool    `json:"output"`
+	WasOn  rpcBool    `json:"was_on"`
+	Error  rpcFailure `json:"error"`
+	Code   rpcFailure `json:"code"`
+}
+
+// Reject error indicators even when their value is null. The contents of
+// device errors are untrusted and need neither copying nor logging.
+type rpcFailure struct{}
+
+func (*rpcFailure) UnmarshalJSON([]byte) error {
+	return errors.New("unexpected RPC error indicator")
+}
+
+type rpcID struct {
+	value int
+	set   bool
+}
+
+type rpcBool struct {
+	value bool
+	set   bool
+}
+
+// The outer decoder validates JSON syntax. Parse the scalar tokens directly
+// to avoid allocating a second JSON decoder for each decision field.
+func (id *rpcID) UnmarshalJSON(data []byte) error {
+	n, err := strconv.Atoi(string(data))
+	if id.set || err != nil || n < 0 {
+		return errors.New("invalid or duplicate Shelly switch ID")
+	}
+	id.value, id.set = n, true
+	return nil
+}
+
+func (b *rpcBool) UnmarshalJSON(data []byte) error {
+	if b.set {
+		return errors.New("duplicate Shelly boolean field")
+	}
+	switch string(data) {
+	case "true":
+		b.value = true
+	case "false":
+		b.value = false
+	default:
+		return errors.New("expected a Shelly boolean")
+	}
+	b.set = true
+	return nil
 }
 
 func (c *Client) Set(ctx context.Context, tool config.Tool, on bool) error {
@@ -402,12 +455,10 @@ func (c *Client) set(ctx context.Context, tool config.Tool, on bool, order *requ
 		return err
 	}
 	// was_on describes the previous state, not independent confirmation of the new output.
-	var result struct {
-		WasOn *bool           `json:"was_on"`
-		Error json.RawMessage `json:"error"`
-		Code  json.RawMessage `json:"code"`
-	}
-	if json.Unmarshal(body, &result) != nil || result.WasOn == nil || result.Error != nil || result.Code != nil {
+	var result switchReply
+	if json.Unmarshal(body, &result) != nil || !result.WasOn.set ||
+		(result.ID.set && result.ID.value != tool.SwitchID) ||
+		(result.Output.set && result.Output.value != on) {
 		return &responseError{"invalid_response", errors.New("invalid Shelly Switch.Set acknowledgment")}
 	}
 	return nil
@@ -1223,10 +1274,36 @@ func waitForContext(ctx context.Context, delay time.Duration) error {
 	}
 }
 
-func tlsConfigured(cfg config.ShellyTLSConfig) bool {
-	return strings.TrimSpace(cfg.ServerCAFile) != "" ||
-		strings.TrimSpace(cfg.ClientCertFile) != "" ||
-		strings.TrimSpace(cfg.ClientKeyFile) != ""
+// ValidateTLSConfig uses the startup loader without opening a connection.
+func ValidateTLSConfig(cfg config.ShellyTLSConfig) error {
+	if !cfg.Configured() {
+		return nil
+	}
+	_, err := loadTLSConfig(cfg)
+	return err
+}
+
+// Restrict local configuration reads to regular, bounded PEM files. In
+// particular, a typo pointing at a device or pipe must not stall a save.
+func readTLSFile(path string) ([]byte, error) {
+	const maxPEM = 4 << 20
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > maxPEM {
+		return nil, errors.New("expected a regular TLS file of at most 4 MiB")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxPEM+1))
+	if len(data) > maxPEM {
+		return nil, errors.New("TLS file exceeds 4 MiB")
+	}
+	return data, err
 }
 
 func loadTLSConfig(cfg config.ShellyTLSConfig) (*tls.Config, error) {
@@ -1242,7 +1319,7 @@ func loadTLSConfig(cfg config.ShellyTLSConfig) (*tls.Config, error) {
 		return nil, errors.New("shelly TLS client key file is required")
 	}
 
-	caPEM, err := os.ReadFile(cfg.ServerCAFile)
+	caPEM, err := readTLSFile(cfg.ServerCAFile)
 	if err != nil {
 		return nil, fmt.Errorf(
 			"read Shelly server CA %q: %w",
@@ -1256,10 +1333,15 @@ func loadTLSConfig(cfg config.ShellyTLSConfig) (*tls.Config, error) {
 		return nil, errors.New("shelly server CA file contains no valid certificates")
 	}
 
-	clientCertificate, err := tls.LoadX509KeyPair(
-		cfg.ClientCertFile,
-		cfg.ClientKeyFile,
-	)
+	certPEM, err := readTLSFile(cfg.ClientCertFile)
+	if err != nil {
+		return nil, fmt.Errorf("read gateway client certificate: %w", err)
+	}
+	keyPEM, err := readTLSFile(cfg.ClientKeyFile)
+	if err != nil {
+		return nil, fmt.Errorf("read gateway client key: %w", err)
+	}
+	clientCertificate, err := tls.X509KeyPair(certPEM, keyPEM)
 	if err != nil {
 		return nil, fmt.Errorf("load gateway client certificate and key: %w", err)
 	}

@@ -23,7 +23,7 @@ $LogDirectory = [IO.Path]::GetFullPath('@WINDOWS_LOG_DIR@')
 
 $FbsSourceIp = '@FBS_SOURCE_IP@'
 $FbsPortRange = '@FBS_PORT_RANGE@'.Replace(':', '-')
-$AdminStatusUrl = 'http://127.0.0.1:18090/api/status'
+$AdminStatusUrl = 'http://127.0.0.1:18090/api/ready'
 
 $SourceDirectory = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ExecutableName = "$AppName.exe"
@@ -138,9 +138,9 @@ function Assert-Amd64Binary {
     }
 
     $versionText = ($versionOutput | Out-String).Trim()
-    if ($versionText) {
-        Write-Host $versionText
-    }
+    if ($versionText -notmatch '(?:^|\s)version=(\S+)') { throw 'Missing gateway version.' }
+    Write-Host $versionText
+    return $Matches[1]
 }
 
 function New-DirectoryIfMissing {
@@ -183,8 +183,7 @@ function Set-RestrictedDirectoryAcl {
         [Parameter(Mandatory)]
         [string]$Path,
 
-        [Parameter(Mandatory)]
-        [Security.AccessControl.FileSystemRights]$ServiceRights
+        [Security.AccessControl.FileSystemRights]$ServiceRights = 0
     )
 
     $acl = Get-Acl -LiteralPath $Path
@@ -204,10 +203,12 @@ function Set-RestrictedDirectoryAcl {
         -Identity $AdministratorsSid `
         -Rights ([Security.AccessControl.FileSystemRights]::FullControl)
 
-    Add-DirectoryAccessRule `
-        -Acl $acl `
-        -Identity $LocalServiceSid `
-        -Rights $ServiceRights
+    if ($ServiceRights) {
+        Add-DirectoryAccessRule `
+            -Acl $acl `
+            -Identity $LocalServiceSid `
+            -Rights $ServiceRights
+    }
 
     Set-Acl -LiteralPath $Path -AclObject $acl
 }
@@ -276,12 +277,10 @@ function Install-TlsFile {
 function Get-TaskXml {
     param([string]$Name)
 
-    try {
+    if (Get-ScheduledTask -TaskName $Name -ErrorAction SilentlyContinue) {
         return Export-ScheduledTask -TaskName $Name -ErrorAction Stop
     }
-    catch {
-        return $null
-    }
+    return $null
 }
 
 function Test-TaskRunning {
@@ -311,49 +310,47 @@ function Stop-GatewayProcesses {
     Stop-TaskIfPresent -Name $UpdateTaskName
     Stop-TaskIfPresent -Name $TaskName
 
-    Get-Process -Name $AppName -ErrorAction SilentlyContinue |
-        Stop-Process -Force -ErrorAction SilentlyContinue
-
-    Start-Sleep -Seconds 1
+    for ($attempt = 0; $attempt -lt 30; $attempt++) {
+        $running = Get-Process -Name $AppName -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -eq $ExecutableDestination }
+        if (-not $running -and -not (Test-TaskRunning $TaskName) -and -not (Test-TaskRunning $UpdateTaskName)) {
+            return
+        }
+        if ($running -and $attempt -eq 5) { $running | Stop-Process -Force -ErrorAction Stop }
+        Start-Sleep -Milliseconds 500
+    }
+    throw 'Could not confirm gateway shutdown.'
 }
 
-function Backup-Path {
-    param(
-        [string]$Path,
-        [string]$Key,
-        [string]$BackupDirectory
-    )
-
-    if (Test-Path -LiteralPath $Path -PathType Leaf) {
-        Copy-Item `
-            -LiteralPath $Path `
-            -Destination (Join-Path $BackupDirectory $Key) `
-            -Force
-    }
-    else {
-        New-Item `
-            -ItemType File `
-            -Path (Join-Path $BackupDirectory "$Key.absent") `
-            -Force |
-            Out-Null
+function Backup-Installation {
+    foreach ($key in $files.Keys) {
+        $path = $files[$key]
+        $copy = Join-Path $backupDirectory $key
+        if (Test-Path -LiteralPath $path) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Expected a file at $path" }
+            $fileAcl[$key] = Get-Acl -LiteralPath $path
+            $hashes[$key] = Get-Sha256 $path
+            Copy-VerifiedFile $path $copy $hashes[$key]
+        }
+        else {
+            New-Item -ItemType File -Path "$copy.absent" | Out-Null
+        }
     }
 }
 
-function Restore-Path {
-    param(
-        [string]$Path,
-        [string]$Key,
-        [string]$BackupDirectory
-    )
-
-    $backupPath = Join-Path $BackupDirectory $Key
-    $absentPath = Join-Path $BackupDirectory "$Key.absent"
-
-    if (Test-Path -LiteralPath $backupPath -PathType Leaf) {
-        Copy-Item -LiteralPath $backupPath -Destination $Path -Force
-    }
-    elseif (Test-Path -LiteralPath $absentPath -PathType Leaf) {
-        Remove-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+function Restore-InstallationFiles {
+    foreach ($key in $files.Keys) {
+        $path = $files[$key]
+        $copy = Join-Path $backupDirectory $key
+        if ($hashes.ContainsKey($key)) {
+            if ((Get-Sha256 $copy) -ne $hashes[$key]) { throw "Damaged backup for $path" }
+            Copy-VerifiedFile $copy $path $hashes[$key]
+            Set-Acl -LiteralPath $path -AclObject $fileAcl[$key]
+        }
+        elseif (Test-Path -LiteralPath "$copy.absent" -PathType Leaf) {
+            if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force -ErrorAction Stop }
+        }
+        else { throw "Missing backup for $path" }
     }
 }
 
@@ -365,10 +362,7 @@ function Install-ApplicationFiles {
     New-DirectoryIfMissing -Path $LogDirectory
 
     Write-Host "Installing $ExecutableName..."
-    Copy-Item `
-        -LiteralPath $ExecutableSource `
-        -Destination $ExecutableDestination `
-        -Force
+    Copy-VerifiedFile $ExecutableSource $ExecutableDestination $expectedHash
 
     Write-Host 'Installing start.bat...'
     Copy-Item `
@@ -617,27 +611,7 @@ function Install-UpdateTask {
         Out-Null
 }
 
-function Wait-ForAdminApi {
-    param([int]$Attempts = 20)
-
-    for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
-        try {
-            $response = Invoke-WebRequest `
-                -Uri $AdminStatusUrl `
-                -UseBasicParsing `
-                -TimeoutSec 2
-
-            if ($response.StatusCode -ge 200 -and $response.StatusCode -lt 300) {
-                return $true
-            }
-        }
-        catch {
-            Start-Sleep -Seconds 1
-        }
-    }
-
-    return $false
-}
+# @WINDOWS_MAINTENANCE@
 
 function Assert-DatabaseReady {
     Write-Host 'Verifying the SQLite configuration database...'
@@ -656,38 +630,10 @@ function Assert-DatabaseReady {
 }
 
 function Restore-PreviousInstallation {
-    param(
-        [string]$BackupDirectory,
-        [string]$MainTaskXml,
-        [string]$UpdaterTaskXml,
-        [bool]$MainTaskWasRunning
-    )
-
-    Write-Warning 'Rolling back the failed Windows installation.'
-
-    Stop-TaskIfPresent -Name $UpdateTaskName
-    Stop-TaskIfPresent -Name $TaskName
+    Stop-GatewayProcesses
     Remove-TaskIfPresent -Name $UpdateTaskName
     Remove-TaskIfPresent -Name $TaskName
-
-    Get-Process -Name $AppName -ErrorAction SilentlyContinue |
-        Stop-Process -Force -ErrorAction SilentlyContinue
-
-    Restore-Path -Path $ExecutableDestination -Key 'app.exe' -BackupDirectory $BackupDirectory
-    Restore-Path -Path $StartScriptDestination -Key 'start.bat' -BackupDirectory $BackupDirectory
-    Restore-Path -Path $UpdateScriptDestination -Key 'update.ps1' -BackupDirectory $BackupDirectory
-    Restore-Path -Path $UpdateBatchDestination -Key 'update.bat' -BackupDirectory $BackupDirectory
-
-    Remove-Item -LiteralPath "$DatabasePath-journal" -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath "$DatabasePath-wal" -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath "$DatabasePath-shm" -Force -ErrorAction SilentlyContinue
-    Restore-Path -Path $DatabasePath -Key 'gateway.sqlite3' -BackupDirectory $BackupDirectory
-
-    if (Test-Path -LiteralPath $DatabasePath -PathType Leaf) {
-        Set-RestrictedFileAcl `
-            -Path $DatabasePath `
-            -ServiceRights ([Security.AccessControl.FileSystemRights]::Modify)
-    }
+    Restore-InstallationFiles
 
     if ($MainTaskXml) {
         Register-ScheduledTask `
@@ -703,10 +649,6 @@ function Restore-PreviousInstallation {
             -Xml $UpdaterTaskXml `
             -Force |
             Out-Null
-    }
-
-    if ($MainTaskWasRunning -and $MainTaskXml) {
-        Start-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     }
 }
 
@@ -724,7 +666,7 @@ if (-not $Development) {
     Assert-DeploymentFile -Path $UpdateBatchSource -Description 'update launcher'
 }
 
-Assert-Amd64Binary -Path $ExecutableSource
+$expectedVersion = Assert-Amd64Binary -Path $ExecutableSource
 
 Write-Host ''
 Write-Host 'FBS Interlock Gateway Windows Installer'
@@ -740,20 +682,37 @@ Write-Host ''
 $backupDirectory = Join-Path $env:TEMP (
     '{0}-install-backup-{1}' -f $AppName, [Guid]::NewGuid().ToString('N')
 )
-New-DirectoryIfMissing -Path $backupDirectory
-
 $mainTaskXml = Get-TaskXml -Name $TaskName
 $updaterTaskXml = Get-TaskXml -Name $UpdateTaskName
 $mainTaskWasRunning = Test-TaskRunning -Name $TaskName
 
+$expectedHash = Get-Sha256 $ExecutableSource
+$files = [ordered]@{
+    'app.exe' = $ExecutableDestination
+    'start.bat' = $StartScriptDestination
+    'update.ps1' = $UpdateScriptDestination
+    'update.bat' = $UpdateBatchDestination
+    'config.yaml' = $ConfigPath
+    'server-ca.crt' = $ServerCaDestination
+    'gateway-client.crt' = $ClientCertificateDestination
+    'gateway-client.key' = $ClientKeyDestination
+}
+foreach ($suffix in '', '-journal', '-wal', '-shm') {
+    $files["gateway.sqlite3$suffix"] = "$DatabasePath$suffix"
+}
+$fileAcl = @{}
+$hashes = @{}
+$snapshotComplete = $false
+$retainBackup = $false
+New-Item -ItemType Directory -Path $backupDirectory | Out-Null
+Set-RestrictedDirectoryAcl -Path $backupDirectory
+if ($mainTaskXml) { Set-Content -LiteralPath (Join-Path $backupDirectory 'main.xml') -Value $mainTaskXml -Encoding Unicode }
+if ($updaterTaskXml) { Set-Content -LiteralPath (Join-Path $backupDirectory 'update.xml') -Value $updaterTaskXml -Encoding Unicode }
+
 try {
     Stop-GatewayProcesses
-
-    Backup-Path -Path $ExecutableDestination -Key 'app.exe' -BackupDirectory $backupDirectory
-    Backup-Path -Path $StartScriptDestination -Key 'start.bat' -BackupDirectory $backupDirectory
-    Backup-Path -Path $UpdateScriptDestination -Key 'update.ps1' -BackupDirectory $backupDirectory
-    Backup-Path -Path $UpdateBatchDestination -Key 'update.bat' -BackupDirectory $backupDirectory
-    Backup-Path -Path $DatabasePath -Key 'gateway.sqlite3' -BackupDirectory $backupDirectory
+    Backup-Installation
+    $snapshotComplete = $true
 
     Install-ApplicationFiles
     Set-InstalledPermissions
@@ -764,7 +723,7 @@ try {
     Write-Host 'Starting the gateway...'
     Start-ScheduledTask -TaskName $TaskName
 
-    if (-not (Wait-ForAdminApi)) {
+    if (-not (Wait-ForAdminApi -ExpectedVersion $expectedVersion) -or -not (Test-TaskRunning $TaskName)) {
         throw "The Admin API did not become ready at $AdminStatusUrl."
     }
 
@@ -809,18 +768,23 @@ catch {
     $installationError = $_
 
     try {
-        Restore-PreviousInstallation `
-            -BackupDirectory $backupDirectory `
-            -MainTaskXml $mainTaskXml `
-            -UpdaterTaskXml $updaterTaskXml `
-            -MainTaskWasRunning $mainTaskWasRunning
+        # A partial snapshot must never be written over the original files.
+        if ($snapshotComplete) { Restore-PreviousInstallation }
+        if ($mainTaskWasRunning) {
+            if (-not (Test-TaskRunning $TaskName)) { Start-ScheduledTask -TaskName $TaskName -ErrorAction Stop }
+            if (-not (Wait-ForAdminApi -Recovery) -or -not (Test-TaskRunning $TaskName)) {
+                throw 'The previous gateway did not restart.'
+            }
+        }
     }
     catch {
-        Write-Warning "Rollback also reported an error: $($_.Exception.Message)"
+        $retainBackup = $true
+        Write-Warning "Rollback failed. Backups retained at $backupDirectory. $($_.Exception.Message)"
     }
-
     throw $installationError
 }
 finally {
-    Remove-Item -LiteralPath $backupDirectory -Recurse -Force -ErrorAction SilentlyContinue
+    if (-not $retainBackup) {
+        Remove-Item -LiteralPath $backupDirectory -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }

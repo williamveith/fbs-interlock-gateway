@@ -273,6 +273,17 @@ func TestValidateRequiresCompleteTLSConfigForHTTPS(t *testing.T) {
 	}
 }
 
+// The transport loads configured TLS files even for a fleet using only HTTP.
+func TestPartialTLSWithoutHTTPS(t *testing.T) {
+	cfg := Config{Tools: []Tool{validTool("http-tool", 8081, true)}}
+	cfg.Defaults.ShellyTLS.ServerCAFile = "ca.pem"
+	for _, validate := range []func(Config) error{Validate, ValidateEnabledTools} {
+		if err := validate(cfg); err == nil || !strings.Contains(err.Error(), "client_cert_file is required") {
+			t.Fatalf("partial TLS configuration returned %v", err)
+		}
+	}
+}
+
 func TestValidateAcceptsHTTPSWithCompleteTLSConfig(t *testing.T) {
 	tool := validTool("https-tool", 8081, true)
 	tool.Protocol = "https"

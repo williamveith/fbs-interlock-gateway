@@ -141,7 +141,7 @@ func TestRunReturnsBindErrorWithoutCancellation(t *testing.T) {
 	defer listener.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
-	if err := Run(ctx, &http.Server{Addr: listener.Addr().String()}); err == nil || ctx.Err() != nil {
+	if _, err := Bind(ctx, &http.Server{Addr: listener.Addr().String()}); err == nil || ctx.Err() != nil {
 		t.Fatalf("expected immediate bind failure, got %v (context: %v)", err, ctx.Err())
 	}
 }

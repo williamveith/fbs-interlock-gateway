@@ -156,14 +156,30 @@ type adminConfigRequest struct {
 	Tools    []adminToolRequest `json:"tools"`
 }
 
+// Use a non-pointer field so JSON null and duplicate keys cannot reset a
+// previously supplied ID. Zero is a real channel, never a default for a PUT.
+type switchIDInput struct {
+	value int
+	set   bool
+}
+
+func (id *switchIDInput) UnmarshalJSON(data []byte) error {
+	n, err := strconv.Atoi(string(data))
+	if id.set || err != nil || n < 0 || int64(n) > 1<<53-1 {
+		return errors.New("switch_id must be supplied once as a nonnegative, browser-safe integer")
+	}
+	id.value, id.set = n, true
+	return nil
+}
+
 type adminToolRequest struct {
-	InterlockName string  `json:"interlock_name"`
-	IP            string  `json:"ip"`
-	Protocol      string  `json:"protocol"`
-	Port          int     `json:"port"`
-	SwitchID      int     `json:"switch_id"`
-	Username      *string `json:"username"`
-	Password      *string `json:"password"`
+	InterlockName string        `json:"interlock_name"`
+	IP            string        `json:"ip"`
+	Protocol      string        `json:"protocol"`
+	Port          int           `json:"port"`
+	SwitchID      switchIDInput `json:"switch_id"`
+	Username      *string       `json:"username"`
+	Password      *string       `json:"password"`
 
 	// PasswordSet is accepted because the frontend receives it from GET
 	// and may send it back with the configuration. It is informational only.
@@ -221,9 +237,10 @@ func (s *Server) SetLogExporter(exporter LogExporter) {
 	s.logExporter = exporter
 }
 
-func (s *Server) Run(ctx context.Context) error {
+// Bind is called after every device listener has been reserved.
+func (s *Server) Bind(ctx context.Context, version string) (*httpserver.Bound, error) {
 	if !isLoopbackAdminAddress(s.addr) {
-		return fmt.Errorf(
+		return nil, fmt.Errorf(
 			"admin UI must listen on a loopback address, got %q",
 			s.addr,
 		)
@@ -231,7 +248,7 @@ func (s *Server) Run(ctx context.Context) error {
 
 	webRoot, err := fs.Sub(embeddedWeb, "web")
 	if err != nil {
-		return fmt.Errorf(
+		return nil, fmt.Errorf(
 			"failed to load embedded web files: %w",
 			err,
 		)
@@ -239,6 +256,23 @@ func (s *Server) Run(ctx context.Context) error {
 
 	mux := http.NewServeMux()
 
+	mux.HandleFunc("/api/ready", func(w http.ResponseWriter, r *http.Request) {
+		setAPINoStoreHeaders(w)
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", http.MethodGet)
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		// HTTP handlers otherwise keep their own contexts while draining.
+		if ctx.Err() != nil {
+			http.Error(w, "gateway stopping", http.StatusServiceUnavailable)
+			return
+		}
+		writeJSON(w, http.StatusOK, struct {
+			Ready   bool   `json:"ready"`
+			Version string `json:"version"`
+		}{true, version})
+	})
 	mux.HandleFunc("/api/config", s.handleConfig)
 	mux.HandleFunc("/api/status", s.handleStatus)
 	mux.HandleFunc("/api/logs/export", s.handleLogExport)
@@ -261,14 +295,12 @@ func (s *Server) Run(ctx context.Context) error {
 		MaxHeaderBytes:    maxHeaderBytes,
 	}
 
-	log.Printf("admin UI listening on %s", s.addr)
-	err = httpserver.Run(ctx, server)
-	err = errors.Join(err, s.stopRefresh())
+	bound, err := httpserver.Bind(ctx, server)
 	if err != nil {
-		return fmt.Errorf("admin server error: %w", err)
+		return nil, err
 	}
-
-	return nil
+	bound.AfterServe = s.stopRefresh
+	return bound, nil
 }
 
 func (s *Server) handleConfig(
@@ -349,6 +381,13 @@ func (s *Server) handlePutConfig(
 		return
 	}
 
+	for _, tool := range request.Tools {
+		if !tool.SwitchID.set {
+			http.Error(w, "invalid config: every tool requires an explicit switch_id", http.StatusBadRequest)
+			return
+		}
+	}
+
 	// Older clients may omit the header. Never treat an empty or duplicate
 	// precondition as an unconditional save.
 	var expected string
@@ -402,7 +441,7 @@ func buildUpdatedConfig(
 				Protocol: incoming.Protocol,
 			}),
 			Port:     incoming.Port,
-			SwitchID: incoming.SwitchID,
+			SwitchID: incoming.SwitchID.value,
 			Username: normalizeOptionalString(
 				incoming.Username,
 			),
