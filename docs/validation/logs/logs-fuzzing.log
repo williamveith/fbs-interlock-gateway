@@ -1,0 +1,220 @@
+fbs-interlock-gateway version=v4.2.0-8-g1d5afde-dirty commit=1d5afde date=2026-12-17T04:55:57-06:00
+fuzz_started=2026-12-17T13:03:25Z fuzztime=10s workers=6
+go version go1.26.12 darwin/arm64
+go test ./internal/updateauth -run='^$' -fuzz=FuzzParseSignedChecksum -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/294 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 294/294 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 479984 (159978/sec), new interesting: 0 (total: 294)
+fuzz: elapsed: 6s, execs: 978400 (166098/sec), new interesting: 0 (total: 294)
+fuzz: elapsed: 9s, execs: 1445749 (155824/sec), new interesting: 0 (total: 294)
+fuzz: elapsed: 10s, execs: 1579532 (121555/sec), new interesting: 0 (total: 294)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/updateauth	10.510s
+go test ./internal/updateauth -run='^$' -fuzz=FuzzVerifySignedUpdate -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/595 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 595/595 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 46732 (15565/sec), new interesting: 0 (total: 595)
+fuzz: elapsed: 6s, execs: 102234 (18510/sec), new interesting: 0 (total: 595)
+fuzz: elapsed: 9s, execs: 156769 (18180/sec), new interesting: 0 (total: 595)
+fuzz: elapsed: 10s, execs: 174176 (17119/sec), new interesting: 0 (total: 595)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/updateauth	10.373s
+go test ./internal/shelly -run='^$' -fuzz=FuzzDigestChallenge -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/631 completed
+fuzz: elapsed: 1s, gathering baseline coverage: 631/631 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 63014 (21002/sec), new interesting: 0 (total: 631)
+fuzz: elapsed: 6s, execs: 146104 (27692/sec), new interesting: 0 (total: 631)
+fuzz: elapsed: 9s, execs: 229963 (27951/sec), new interesting: 0 (total: 631)
+fuzz: elapsed: 10s, execs: 257321 (24562/sec), new interesting: 0 (total: 631)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/shelly	10.624s
+go test ./internal/shelly -run='^$' -fuzz=FuzzDigestQuotedChallenge -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/109 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 109/109 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 86328 (28776/sec), new interesting: 0 (total: 109)
+fuzz: elapsed: 6s, execs: 163847 (25831/sec), new interesting: 0 (total: 109)
+fuzz: elapsed: 9s, execs: 243592 (26583/sec), new interesting: 0 (total: 109)
+fuzz: elapsed: 10s, execs: 280478 (33688/sec), new interesting: 0 (total: 109)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/shelly	10.570s
+go test ./internal/shelly -run='^$' -fuzz=FuzzDecodeSwitchStatus -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/545 completed
+fuzz: elapsed: 1s, gathering baseline coverage: 545/545 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 70860 (23612/sec), new interesting: 0 (total: 545)
+fuzz: elapsed: 6s, execs: 172169 (33773/sec), new interesting: 0 (total: 545)
+fuzz: elapsed: 9s, execs: 273305 (33719/sec), new interesting: 0 (total: 545)
+fuzz: elapsed: 10s, execs: 309180 (32511/sec), new interesting: 0 (total: 545)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/shelly	10.518s
+go test ./internal/shelly -run='^$' -fuzz=FuzzShellyHTTPStatus -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/684 completed
+fuzz: elapsed: 1s, gathering baseline coverage: 684/684 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 64167 (21365/sec), new interesting: 0 (total: 684)
+fuzz: elapsed: 6s, execs: 127995 (21300/sec), new interesting: 0 (total: 684)
+fuzz: elapsed: 9s, execs: 210168 (27385/sec), new interesting: 0 (total: 684)
+fuzz: elapsed: 10s, execs: 234524 (22096/sec), new interesting: 0 (total: 684)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/shelly	10.497s
+go test ./internal/shelly -run='^$' -fuzz=FuzzShellyRedirectRejection -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/1175 completed
+fuzz: elapsed: 2s, gathering baseline coverage: 1175/1175 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 37256 (12414/sec), new interesting: 1 (total: 1176)
+fuzz: elapsed: 6s, execs: 123010 (28585/sec), new interesting: 1 (total: 1176)
+fuzz: elapsed: 9s, execs: 208703 (28564/sec), new interesting: 1 (total: 1176)
+fuzz: elapsed: 10s, execs: 238538 (27635/sec), new interesting: 1 (total: 1176)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/shelly	10.617s
+go test ./internal/shelly -run='^$' -fuzz=FuzzRPCURL -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/185 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 185/185 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 88126 (29350/sec), new interesting: 1 (total: 186)
+fuzz: elapsed: 6s, execs: 192397 (34775/sec), new interesting: 1 (total: 186)
+fuzz: elapsed: 9s, execs: 290611 (32745/sec), new interesting: 1 (total: 186)
+fuzz: elapsed: 10s, execs: 322277 (29811/sec), new interesting: 1 (total: 186)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/shelly	10.397s
+go test ./internal/fbs -run='^$' -fuzz=FuzzFBSRequestHandling -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/53 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 53/53 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 115233 (38403/sec), new interesting: 1 (total: 54)
+fuzz: elapsed: 6s, execs: 235012 (39921/sec), new interesting: 1 (total: 54)
+fuzz: elapsed: 9s, execs: 354130 (39704/sec), new interesting: 1 (total: 54)
+fuzz: elapsed: 10s, execs: 395281 (37507/sec), new interesting: 1 (total: 54)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/fbs	10.430s
+go test ./internal/fbs -run='^$' -fuzz=FuzzFBSHTTPWire -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/735 completed
+fuzz: elapsed: 1s, gathering baseline coverage: 735/735 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 79121 (26367/sec), new interesting: 0 (total: 735)
+fuzz: elapsed: 6s, execs: 179044 (33307/sec), new interesting: 1 (total: 736)
+fuzz: elapsed: 9s, execs: 279968 (33649/sec), new interesting: 2 (total: 737)
+fuzz: elapsed: 10s, execs: 317384 (33976/sec), new interesting: 2 (total: 737)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/fbs	10.522s
+go test ./internal/status -run='^$' -fuzz=FuzzStatusRevisionOrdering -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/203 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 203/203 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 181223 (60387/sec), new interesting: 6 (total: 209)
+fuzz: elapsed: 6s, execs: 378797 (65872/sec), new interesting: 6 (total: 209)
+fuzz: elapsed: 9s, execs: 571869 (64363/sec), new interesting: 6 (total: 209)
+fuzz: elapsed: 10s, execs: 635430 (57643/sec), new interesting: 6 (total: 209)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/status	10.393s
+go test ./internal/configstore -run='^$' -fuzz=FuzzConfigStoreTransactions -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/239 completed
+fuzz: elapsed: 1s, gathering baseline coverage: 239/239 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 4357 (1452/sec), new interesting: 7 (total: 246)
+fuzz: elapsed: 6s, execs: 9409 (1684/sec), new interesting: 8 (total: 247)
+fuzz: elapsed: 9s, execs: 14998 (1862/sec), new interesting: 8 (total: 247)
+fuzz: elapsed: 10s, execs: 16926 (1787/sec), new interesting: 9 (total: 248)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/configstore	10.421s
+go test ./internal/admin -run='^$' -fuzz=FuzzAdminConfigPut -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/1083 completed
+fuzz: elapsed: 2s, gathering baseline coverage: 1083/1083 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 46077 (15355/sec), new interesting: 1 (total: 1084)
+fuzz: elapsed: 6s, execs: 144514 (32811/sec), new interesting: 1 (total: 1084)
+fuzz: elapsed: 9s, execs: 229279 (28263/sec), new interesting: 1 (total: 1084)
+fuzz: elapsed: 10s, execs: 256129 (25154/sec), new interesting: 1 (total: 1084)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/admin	10.588s
+go test ./internal/admin -run='^$' -fuzz=FuzzAdminPasswordSemantics -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/253 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 253/253 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 97249 (32405/sec), new interesting: 0 (total: 253)
+fuzz: elapsed: 6s, execs: 204130 (35639/sec), new interesting: 0 (total: 253)
+fuzz: elapsed: 9s, execs: 301707 (32526/sec), new interesting: 0 (total: 253)
+fuzz: elapsed: 10s, execs: 330583 (24117/sec), new interesting: 0 (total: 253)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/admin	10.545s
+go test ./internal/admin -run='^$' -fuzz=FuzzAdminRequestProtection -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/706 completed
+fuzz: elapsed: 1s, gathering baseline coverage: 706/706 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 41858 (13945/sec), new interesting: 0 (total: 706)
+fuzz: elapsed: 6s, execs: 119697 (25944/sec), new interesting: 0 (total: 706)
+fuzz: elapsed: 9s, execs: 204521 (28293/sec), new interesting: 0 (total: 706)
+fuzz: elapsed: 10s, execs: 230816 (25069/sec), new interesting: 0 (total: 706)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/admin	10.759s
+go test ./internal/admin -run='^$' -fuzz=FuzzAdminPasswordsAcrossPortChanges -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/239 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 239/239 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 88958 (29642/sec), new interesting: 0 (total: 239)
+fuzz: elapsed: 6s, execs: 191832 (34291/sec), new interesting: 0 (total: 239)
+fuzz: elapsed: 9s, execs: 280336 (29509/sec), new interesting: 0 (total: 239)
+fuzz: elapsed: 10s, execs: 311237 (29041/sec), new interesting: 0 (total: 239)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/admin	10.417s
+go test ./internal/admin -run='^$' -fuzz=FuzzAdminPasswordsOnPortReuse -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/221 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 221/221 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 98143 (32714/sec), new interesting: 1 (total: 222)
+fuzz: elapsed: 6s, execs: 205250 (35691/sec), new interesting: 1 (total: 222)
+fuzz: elapsed: 9s, execs: 293857 (29493/sec), new interesting: 1 (total: 222)
+fuzz: elapsed: 10s, execs: 321589 (27268/sec), new interesting: 1 (total: 222)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/admin	10.344s
+go test ./internal/admin -run='^$' -fuzz=FuzzAdminConfigGetOmitsPasswords -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/28 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 28/28 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 88028 (29331/sec), new interesting: 0 (total: 28)
+fuzz: elapsed: 6s, execs: 174759 (28922/sec), new interesting: 0 (total: 28)
+fuzz: elapsed: 9s, execs: 268598 (31274/sec), new interesting: 0 (total: 28)
+fuzz: elapsed: 10s, execs: 299673 (28886/sec), new interesting: 0 (total: 28)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/admin	10.509s
+go test ./internal/config -run='^$' -fuzz=FuzzConfigValidation -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/436 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 436/436 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 275342 (91750/sec), new interesting: 0 (total: 436)
+fuzz: elapsed: 6s, execs: 551577 (92097/sec), new interesting: 0 (total: 436)
+fuzz: elapsed: 9s, execs: 810385 (86249/sec), new interesting: 0 (total: 436)
+fuzz: elapsed: 10s, execs: 905226 (93011/sec), new interesting: 0 (total: 436)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/config	10.354s
+go test ./internal/config -run='^$' -fuzz=FuzzConfigValidateTool -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/366 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 366/366 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 231168 (77044/sec), new interesting: 0 (total: 366)
+fuzz: elapsed: 6s, execs: 482668 (83817/sec), new interesting: 0 (total: 366)
+fuzz: elapsed: 9s, execs: 746663 (88015/sec), new interesting: 0 (total: 366)
+fuzz: elapsed: 10s, execs: 831526 (79825/sec), new interesting: 0 (total: 366)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/config	10.364s
+go test ./internal/config -run='^$' -fuzz=FuzzConfigCloneIsolation -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/3 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 3/3 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 335593 (111825/sec), new interesting: 0 (total: 3)
+fuzz: elapsed: 6s, execs: 670439 (111615/sec), new interesting: 0 (total: 3)
+fuzz: elapsed: 9s, execs: 1006966 (112179/sec), new interesting: 0 (total: 3)
+fuzz: elapsed: 10s, execs: 1097555 (82594/sec), new interesting: 0 (total: 3)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/config	10.328s
+go test ./internal/config -run='^$' -fuzz=FuzzConfigYAMLLoad -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/2057 completed
+fuzz: elapsed: 1s, gathering baseline coverage: 2057/2057 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 211227 (70384/sec), new interesting: 0 (total: 2057)
+fuzz: elapsed: 6s, execs: 471518 (86780/sec), new interesting: 2 (total: 2059)
+fuzz: elapsed: 9s, execs: 705377 (77953/sec), new interesting: 2 (total: 2059)
+fuzz: elapsed: 10s, execs: 772354 (63434/sec), new interesting: 3 (total: 2060)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/config	10.671s
+go test ./internal/applog -run='^$' -fuzz=FuzzTruncateLogRecord -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/5 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 5/5 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 588725 (196173/sec), new interesting: 0 (total: 5)
+fuzz: elapsed: 6s, execs: 1148713 (186707/sec), new interesting: 0 (total: 5)
+fuzz: elapsed: 9s, execs: 1690546 (180569/sec), new interesting: 0 (total: 5)
+fuzz: elapsed: 10s, execs: 1860466 (156838/sec), new interesting: 0 (total: 5)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/applog	10.335s
+go test ./internal/applog -run='^$' -fuzz=FuzzLogArchiveWriteExport -fuzztime=10s -fuzzminimizetime=0 -parallel=6
+fuzz: elapsed: 0s, gathering baseline coverage: 0/53 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 53/53 completed, now fuzzing with 6 workers
+fuzz: elapsed: 3s, execs: 14498 (4831/sec), new interesting: 1 (total: 54)
+fuzz: elapsed: 6s, execs: 35230 (6911/sec), new interesting: 1 (total: 54)
+fuzz: elapsed: 9s, execs: 57426 (7398/sec), new interesting: 1 (total: 54)
+fuzz: elapsed: 10s, execs: 66340 (8204/sec), new interesting: 1 (total: 54)
+PASS
+ok  	github.com/williamveith/fbs-interlock-gateway/internal/applog	10.329s
+fuzz_finished=2026-12-17T13:08:00Z exit_status=0

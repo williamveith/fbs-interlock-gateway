@@ -249,6 +249,7 @@ E2E_PYTHON ?= $(if $(wildcard $(BUILD_DIR)/venv/bin/python),$(BUILD_DIR)/venv/bi
 	staticcheck \
 	govulncheck \
 	fuzz \
+	fuzz-report \
 	fuzz-run \
 	test \
 	test-race \
@@ -984,7 +985,22 @@ govulncheck:
 
 fuzz:
 	@mkdir -p docs/validation/logs
-	@bash -o pipefail -c '$(MAKE) --no-print-directory fuzz-run 2>&1 | tee "docs/validation/logs/fuzzing-logs-$$(date -u +%Y%m%dT%H%M%SZ).log"'
+	@bash -o pipefail -c '{ \
+		printf "%s version=%s commit=%s date=%s\n" "$(APP)" "$(VERSION)" "$(COMMIT)" "$(DATE)"; \
+		printf "fuzz_started=%s fuzztime=%s workers=%s\n" "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(FUZZ_TIME)" "$(FUZZ_PARALLEL)"; \
+		go version; \
+		test_status=0; \
+		$(MAKE) --no-print-directory fuzz-run || test_status=$$?; \
+		printf "fuzz_finished=%s exit_status=%s\n" "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$$test_status"; \
+		exit "$$test_status"; \
+	} 2>&1 | tee "docs/validation/logs/logs-fuzzing.log"; \
+	test_status=$$?; \
+	$(MAKE) --no-print-directory fuzz-report; report_status=$$?; \
+	if [ "$$test_status" -ne 0 ]; then exit "$$test_status"; fi; \
+	exit "$$report_status"'
+
+fuzz-report:
+	@python3 scripts/validation/update_fuzz_report.py
 
 fuzz-run::
 	go test ./internal/updateauth -run='^$$' -fuzz=FuzzParseSignedChecksum -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)

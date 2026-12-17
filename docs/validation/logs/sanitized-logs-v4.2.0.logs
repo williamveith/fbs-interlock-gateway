@@ -1,116 +1,115 @@
-# application log export generated_utc=2026-12-17T08:09:21.568778711Z files=2 pseudonymized=true
-
-# --- archive-001.log ---
+# sanitized gateway log release=v4.2.0 pseudonymized=true format=hmac-sha256-128-v1 key_id=5aade35cb548a76eaa79137d84bc6082
+# --- archive-e5663d1f182ff8d731e746c7f010a2ca started_utc=20261216T215742.026277070Z ---
 2026/12/16 15:57:42 imported legacy YAML configuration [REDACTED] into SQLite database [REDACTED]; SQLite is now authoritative
 2026/12/16 15:57:42 fbs-interlock-gateway version=v4.2.0-1-gb730a6c commit=b730a6c date=2026-12-16T15:04:53-06:00 db=[REDACTED] legacy_config=[REDACTED]
 2026/12/16 15:57:42 admin UI listening on 127.0.0.1:[REDACTED]
-2026/12/16 15:57:42 tool="TOOL-864" listening on 0.0.0.0:26471 switch=0
-2026/12/16 15:57:42 tool="TOOL-863" listening on 0.0.0.0:24398 switch=0
-2026/12/16 15:57:42 tool="TOOL-557" listening on 0.0.0.0:21680 switch=0
-2026/12/16 15:57:42 tool="TOOL-500" listening on 0.0.0.0:25104 switch=0
-2026/12/16 15:57:42 tool="TOOL-195" listening on 0.0.0.0:21729 switch=0
-2026/12/16 15:57:42 tool="TOOL-651" listening on 0.0.0.0:23116 switch=0
-2026/12/16 15:57:42 tool="TOOL-804" listening on 0.0.0.0:25182 switch=0
-2026/12/16 15:57:42 tool="TOOL-487" listening on 0.0.0.0:26939 switch=0
-2026/12/16 15:57:42 tool="TOOL-661" listening on 0.0.0.0:27427 switch=0
-2026/12/16 15:57:42 tool="TOOL-184" listening on 0.0.0.0:25298 switch=0
-2026/12/16 15:57:42 tool="TOOL-505" listening on 0.0.0.0:28910 switch=0
-2026/12/16 15:57:42 tool="TOOL-130" listening on 0.0.0.0:27805 switch=0
-2026/12/16 15:57:42 tool="TOOL-043" listening on 0.0.0.0:22393 switch=0
-2026/12/16 15:57:42 tool="TOOL-364" listening on 0.0.0.0:25201 switch=0
-2026/12/16 15:57:42 tool="TOOL-756" listening on 0.0.0.0:20045 switch=0
-2026/12/16 15:57:42 tool="TOOL-095" listening on 0.0.0.0:22934 switch=0
-2026/12/16 15:57:42 tool="TOOL-875" listening on 0.0.0.0:20049 switch=0
-2026/12/16 15:57:42 tool="TOOL-787" listening on 0.0.0.0:28283 switch=0
-2026/12/16 15:57:42 tool="TOOL-233" listening on 0.0.0.0:29992 switch=0
-2026/12/16 15:57:42 tool="TOOL-720" listening on 0.0.0.0:21340 switch=0
-2026/12/16 15:57:42 tool="TOOL-684" listening on 0.0.0.0:29119 switch=0
-2026/12/16 15:57:42 tool="TOOL-484" listening on 0.0.0.0:22626 switch=0
-2026/12/16 15:57:42 tool="TOOL-776" listening on 0.0.0.0:25859 switch=0
-2026/12/16 15:57:42 tool="TOOL-915" listening on 0.0.0.0:27120 switch=0
-2026/12/16 15:57:42 tool="TOOL-536" listening on 0.0.0.0:24392 switch=0
-2026/12/16 15:57:42 tool="TOOL-750" listening on 0.0.0.0:25167 switch=0
-2026/12/16 15:57:42 tool="TOOL-023" listening on 0.0.0.0:21084 switch=0
-2026/12/16 15:57:42 tool="TOOL-917" listening on 0.0.0.0:27938 switch=0
-2026/12/16 15:57:42 tool="TOOL-320" listening on 0.0.0.0:20321 switch=0
-2026/12/16 15:57:42 tool="TOOL-279" listening on 0.0.0.0:28826 switch=0
-2026/12/16 15:57:42 tool="TOOL-013" listening on 0.0.0.0:29609 switch=0
-2026/12/16 15:57:42 tool="TOOL-796" listening on 0.0.0.0:20765 switch=0
-2026/12/16 15:57:42 tool="TOOL-380" listening on 0.0.0.0:26433 switch=0
+2026/12/16 15:57:42 tool="TOOL-324b4b846d4cce3e9cfc32b56740ed93" listening on 0.0.0.0:port-c90f4c028176509a0af375b23d724065 switch=0
+2026/12/16 15:57:42 tool="TOOL-2fbfc367a50ed67895b4e784ec6cdbe8" listening on 0.0.0.0:port-1cdbe8a1cad45696107747f0092543e9 switch=0
+2026/12/16 15:57:42 tool="TOOL-f4adf043867bbe9bd27080c6151b8bd0" listening on 0.0.0.0:port-3af10d441d5d2ff596eeebc1ec507b3f switch=0
+2026/12/16 15:57:42 tool="TOOL-58982ef8245fbf1b07676ba993d6d203" listening on 0.0.0.0:port-cfb013c6371afbdc721e3326fd4597ba switch=0
+2026/12/16 15:57:42 tool="TOOL-bc7698ec5b1aed70aa3daf01463572de" listening on 0.0.0.0:port-3def6969574950795f4a4270238c3eb3 switch=0
+2026/12/16 15:57:42 tool="TOOL-b23cf41acee0a74f7e60eb8625223c23" listening on 0.0.0.0:port-e114d280e0bf89a479876544795c934a switch=0
+2026/12/16 15:57:42 tool="TOOL-34cf16656475a13f7dc2f4255c861691" listening on 0.0.0.0:port-2eedb02ff6410b2d872dc0e8a4759498 switch=0
+2026/12/16 15:57:42 tool="TOOL-120fc44e47b183570abdcc18e5545cb9" listening on 0.0.0.0:port-eb2cc636d17818ff8a7a837d02eb04e9 switch=0
+2026/12/16 15:57:42 tool="TOOL-2cad1acdc4721878cf8ef991dfb67d4d" listening on 0.0.0.0:port-a4fb2641a31c761ef263f6fd8786ebb9 switch=0
+2026/12/16 15:57:42 tool="TOOL-92a9b4f1d8722776ca09c080c58383c8" listening on 0.0.0.0:port-2464f1c9e5925c5ff3cd0f3abb4436ce switch=0
+2026/12/16 15:57:42 tool="TOOL-858bac69d185df77f1acab142dd5fef8" listening on 0.0.0.0:port-7f17ae199a5b8a1108f6a6afdf5a1e5f switch=0
+2026/12/16 15:57:42 tool="TOOL-9c7f41b196526f77d2f35cab56d8c7c9" listening on 0.0.0.0:port-fd5f4bccf1c778d5dfc8ec16a7e70ef8 switch=0
+2026/12/16 15:57:42 tool="TOOL-ed6f13b44ad7eb8f218d38d50fceb4a0" listening on 0.0.0.0:port-ae1b3b4c58a8a0373ed363fde8442229 switch=0
+2026/12/16 15:57:42 tool="TOOL-50724a17d797b836b5b8f214c8737b49" listening on 0.0.0.0:port-96c78b770fa339a9ed646c4df711ef72 switch=0
+2026/12/16 15:57:42 tool="TOOL-54bed91f481cc863a23476dfcdce87f7" listening on 0.0.0.0:port-3270769a33c2018ba17601e153c2da5e switch=0
+2026/12/16 15:57:42 tool="TOOL-dbcf9a8d718132f701c4c77888219e15" listening on 0.0.0.0:port-7d6216ca3942a4cc36810834a0a6debb switch=0
+2026/12/16 15:57:42 tool="TOOL-aa503b8d7cc8a47bb31c286c446c2b23" listening on 0.0.0.0:port-c170dc09db9bf5154c2a166e6782a0eb switch=0
+2026/12/16 15:57:42 tool="TOOL-082de268e6aea2a641257b5942a92b80" listening on 0.0.0.0:port-47b73e694c60029331bba129a6085e6e switch=0
+2026/12/16 15:57:42 tool="TOOL-2666469cf56ff357e9ac42dad3b0a121" listening on 0.0.0.0:port-988ea1665784c3944d7c971e81550c8a switch=0
+2026/12/16 15:57:42 tool="TOOL-25648d126106b8296e741dd606ad5358" listening on 0.0.0.0:port-21108f63547ba8a557fcfd9042b01e23 switch=0
+2026/12/16 15:57:42 tool="TOOL-cc57a9549108a8ee322c3a3af541c025" listening on 0.0.0.0:port-c404e33f478d8e5166721a0cc2de1ee1 switch=0
+2026/12/16 15:57:42 tool="TOOL-02ec517b3536dabbd609fa4325c26c13" listening on 0.0.0.0:port-2962d9dc15dd78bdca769176a4bcc8c9 switch=0
+2026/12/16 15:57:42 tool="TOOL-2f9b6221733c97eb000c1981e2a3af88" listening on 0.0.0.0:port-2d95ffae690490cb4a128289befbe06d switch=0
+2026/12/16 15:57:42 tool="TOOL-325e219686a1e024487c7a378a3b833b" listening on 0.0.0.0:port-8369d2137b85279682fe775b14d795f8 switch=0
+2026/12/16 15:57:42 tool="TOOL-3c0205a908843e860cb09433d2ded4ed" listening on 0.0.0.0:port-8b542ae5cd02ed229bc6e2122031f39e switch=0
+2026/12/16 15:57:42 tool="TOOL-26a34349209807e9f597d8d98dfb08cc" listening on 0.0.0.0:port-2552059a680c87bc6995e00c23a48f46 switch=0
+2026/12/16 15:57:42 tool="TOOL-2ed635ac5e434d2d6b6ba0969b17718a" listening on 0.0.0.0:port-79fa98d61e0d7a61f94c6394a9f4178c switch=0
+2026/12/16 15:57:42 tool="TOOL-dfeb5efd490cd598d96cdc178b2ce96f" listening on 0.0.0.0:port-ce522f22224e2b25ae187b941ad0171e switch=0
+2026/12/16 15:57:42 tool="TOOL-579160a138a8a31eb8efe7ebc1cfd12d" listening on 0.0.0.0:port-90438ae2325c10bde08a9183dd07d1e6 switch=0
+2026/12/16 15:57:42 tool="TOOL-b330f876fec178d358b30e4a6de5b8e3" listening on 0.0.0.0:port-9a1ca6bc6e07446a1dc6d044c1740668 switch=0
+2026/12/16 15:57:42 tool="TOOL-b85874c4ddaf511570574d108edb0b91" listening on 0.0.0.0:port-cce6a4c7bc752ea92fef01617f22ac2c switch=0
+2026/12/16 15:57:42 tool="TOOL-60aeddfa937d8dabc9bd703fc1f7ac30" listening on 0.0.0.0:port-082efcdecb47d8b98684e6a43a23bf64 switch=0
+2026/12/16 15:57:42 tool="TOOL-03daaeb241e73d0fc523ba43968bb884" listening on 0.0.0.0:port-d922edb9207e9716c63491cb1a79d459 switch=0
 2026/12/16 15:57:42 fbs-interlock-gateway started with 34 enabled tool(s)
-2026/12/16 15:57:42 tool="TOOL-234" listening on 0.0.0.0:25081 switch=0
-2026/12/16 15:57:53 port=25182 shelly_status_retry attempt=2 failure=timeout phase=tcp_connect elapsed=3.001s connection_reused=false tls_resumed=false
+2026/12/16 15:57:42 tool="TOOL-27a45b9526e2063ef3401d2feb55c411" listening on 0.0.0.0:port-fd335a54e78d03abbba719c1f38f87e6 switch=0
+2026/12/16 15:57:53 port=port-2eedb02ff6410b2d872dc0e8a4759498 shelly_status_retry attempt=2 failure=timeout phase=tcp_connect elapsed=3.001s connection_reused=false tls_resumed=false
 2026/12/16 15:58:42 PROCESS_HEALTH interval_ms=60000 cpu_percent=0.49 rss_bytes=25706496 heap_bytes=1845336 alloc_bytes_delta=10484184 goroutines=92 gc_cycles_delta=9 gc_cycles_total=9 gc_cpu_seconds_est_total=0.043852 archive_dropped_total=0
-2026/12/16 15:58:54 FBS_IN id=1 tool="TOOL-684" port=29119 op=on method=GET remote=192.0.2.233:42205
-2026/12/16 15:58:54 FBS_OUT id=1 port=29119 op=on status=200 duration=207.997891ms outcome=acknowledged reported=on failure=none write_failed=false
-2026/12/16 15:59:00 FBS_IN id=2 tool="TOOL-875" port=20049 op=status method=GET remote=192.0.2.233:38694
-2026/12/16 15:59:00 FBS_OUT id=2 port=20049 op=status status=200 duration=3.428538ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=3ms connection_reused=false tls_resumed=false write_failed=false
-2026/12/16 15:59:00 FBS_IN id=3 tool="TOOL-756" port=20045 op=status method=GET remote=192.0.2.233:51605
-2026/12/16 15:59:00 FBS_IN id=4 tool="TOOL-023" port=21084 op=status method=GET remote=192.0.2.233:34867
-2026/12/16 15:59:00 FBS_OUT id=4 port=21084 op=status status=200 duration=3.181507ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=3ms connection_reused=false tls_resumed=false write_failed=false
-2026/12/16 15:59:00 FBS_IN id=5 tool="TOOL-364" port=25201 op=status method=GET remote=192.0.2.233:43951
-2026/12/16 15:59:00 FBS_IN id=6 tool="TOOL-184" port=25298 op=status method=GET remote=192.0.2.233:38131
-2026/12/16 15:59:00 FBS_IN id=7 tool="TOOL-279" port=28826 op=status method=GET remote=192.0.2.233:41016
-2026/12/16 15:59:00 FBS_IN id=8 tool="TOOL-804" port=25182 op=status method=GET remote=192.0.2.233:59564
-2026/12/16 15:59:00 FBS_IN id=9 tool="TOOL-796" port=20765 op=status method=GET remote=192.0.2.233:47099
-2026/12/16 15:59:00 FBS_IN id=10 tool="TOOL-487" port=26939 op=status method=GET remote=192.0.2.233:55429
-2026/12/16 15:59:00 FBS_IN id=11 tool="TOOL-557" port=21680 op=status method=GET remote=192.0.2.233:46415
-2026/12/16 15:59:00 FBS_IN id=12 tool="TOOL-684" port=29119 op=status method=GET remote=192.0.2.233:42205
-2026/12/16 15:59:00 FBS_IN id=13 tool="TOOL-787" port=28283 op=status method=GET remote=192.0.2.233:38912
-2026/12/16 15:59:00 FBS_IN id=14 tool="TOOL-915" port=27120 op=status method=GET remote=192.0.2.233:61201
-2026/12/16 15:59:00 FBS_IN id=15 tool="TOOL-661" port=27427 op=status method=GET remote=192.0.2.233:33000
-2026/12/16 15:59:00 FBS_OUT id=14 port=27120 op=status status=200 duration=4.071918ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=4ms connection_reused=false tls_resumed=false write_failed=false
-2026/12/16 15:59:00 FBS_IN id=16 tool="TOOL-013" port=29609 op=status method=GET remote=192.0.2.233:49993
-2026/12/16 15:59:00 FBS_IN id=17 tool="TOOL-863" port=24398 op=status method=GET remote=192.0.2.233:35049
-2026/12/16 15:59:00 FBS_IN id=18 tool="TOOL-500" port=25104 op=status method=GET remote=192.0.2.233:43128
-2026/12/16 15:59:00 FBS_IN id=19 tool="TOOL-380" port=26433 op=status method=GET remote=192.0.2.233:65335
-2026/12/16 15:59:00 FBS_IN id=20 tool="TOOL-505" port=28910 op=status method=GET remote=192.0.2.233:57541
-2026/12/16 15:59:00 FBS_IN id=21 tool="TOOL-320" port=20321 op=status method=GET remote=192.0.2.233:58137
-2026/12/16 15:59:00 FBS_IN id=22 tool="TOOL-130" port=27805 op=status method=GET remote=192.0.2.233:40131
-2026/12/16 15:59:00 FBS_IN id=23 tool="TOOL-095" port=22934 op=status method=GET remote=192.0.2.233:46480
-2026/12/16 15:59:01 FBS_IN id=24 tool="TOOL-233" port=29992 op=status method=GET remote=192.0.2.233:49554
-2026/12/16 15:59:01 FBS_IN id=25 tool="TOOL-776" port=25859 op=status method=GET remote=192.0.2.233:32891
-2026/12/16 15:59:01 FBS_IN id=26 tool="TOOL-720" port=21340 op=status method=GET remote=192.0.2.233:36190
-2026/12/16 15:59:01 FBS_IN id=27 tool="TOOL-234" port=25081 op=status method=GET remote=192.0.2.233:54719
-2026/12/16 15:59:01 FBS_IN id=28 tool="TOOL-043" port=22393 op=status method=GET remote=192.0.2.233:53741
-2026/12/16 15:59:01 FBS_IN id=29 tool="TOOL-651" port=23116 op=status method=GET remote=192.0.2.233:38502
-2026/12/16 15:59:01 FBS_IN id=30 tool="TOOL-864" port=26471 op=status method=GET remote=192.0.2.233:54243
-2026/12/16 15:59:01 FBS_IN id=31 tool="TOOL-536" port=24392 op=status method=GET remote=192.0.2.233:59019
-2026/12/16 15:59:01 FBS_OUT id=30 port=26471 op=status status=200 duration=7.245604ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=7ms connection_reused=false tls_resumed=false write_failed=false
-2026/12/16 15:59:01 FBS_OUT id=3 port=20045 op=status status=200 duration=210.253419ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 15:59:01 FBS_OUT id=5 port=25201 op=status status=200 duration=211.431198ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 15:59:01 FBS_IN id=32 tool="TOOL-484" port=22626 op=status method=GET remote=192.0.2.233:38093
-2026/12/16 15:59:01 FBS_OUT id=6 port=25298 op=status status=200 duration=215.566673ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 15:59:01 FBS_OUT id=7 port=28826 op=status status=200 duration=207.344016ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 15:59:01 FBS_OUT id=9 port=20765 op=status status=200 duration=208.678298ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 15:59:01 FBS_OUT id=11 port=21680 op=status status=200 duration=211.134951ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 15:59:01 FBS_OUT id=12 port=29119 op=status status=200 duration=208.548323ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 15:59:01 FBS_OUT id=13 port=28283 op=status status=200 duration=206.283877ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 15:59:01 FBS_OUT id=16 port=29609 op=status status=200 duration=201.82823ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 15:59:01 FBS_IN id=33 tool="TOOL-917" port=27938 op=status method=GET remote=192.0.2.233:59644
-2026/12/16 15:59:01 FBS_OUT id=18 port=25104 op=status status=200 duration=204.608227ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 15:59:01 FBS_OUT id=19 port=26433 op=status status=200 duration=205.68442ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 15:59:01 FBS_OUT id=21 port=20321 op=status status=200 duration=210.915972ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 15:59:01 FBS_OUT id=23 port=22934 op=status status=200 duration=209.324341ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 15:59:01 FBS_IN id=34 tool="TOOL-750" port=25167 op=status method=GET remote=192.0.2.233:55986
-2026/12/16 15:59:01 FBS_IN id=35 tool="TOOL-195" port=21729 op=status method=GET remote=192.0.2.233:56443
-2026/12/16 15:59:01 FBS_OUT id=24 port=29992 op=status status=200 duration=215.521757ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 15:59:01 FBS_OUT id=27 port=25081 op=status status=200 duration=212.918846ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 15:59:01 FBS_OUT id=25 port=25859 op=status status=200 duration=220.029268ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 15:59:01 FBS_OUT id=31 port=24392 op=status status=200 duration=220.412167ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 15:59:01 FBS_OUT id=26 port=21340 op=status status=200 duration=235.505143ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 15:59:01 FBS_OUT id=32 port=22626 op=status status=200 duration=208.351704ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 15:59:01 FBS_OUT id=33 port=27938 op=status status=200 duration=209.371833ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 15:59:01 FBS_OUT id=34 port=25167 op=status status=200 duration=212.350949ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 15:59:02 FBS_OUT id=10 port=26939 op=status status=200 duration=1.106335192s outcome=observed reported=off failure=none write_failed=false
-2026/12/16 15:59:02 FBS_OUT id=15 port=27427 op=status status=200 duration=1.118857114s outcome=observed reported=on failure=none write_failed=false
-2026/12/16 15:59:02 FBS_OUT id=17 port=24398 op=status status=200 duration=1.10402798s outcome=observed reported=off failure=none write_failed=false
-2026/12/16 15:59:02 FBS_OUT id=22 port=27805 op=status status=200 duration=1.11795242s outcome=observed reported=off failure=none write_failed=false
-2026/12/16 15:59:02 FBS_OUT id=20 port=28910 op=status status=200 duration=1.12189434s outcome=observed reported=on failure=none write_failed=false
-2026/12/16 15:59:02 FBS_OUT id=29 port=23116 op=status status=200 duration=1.10959943s outcome=observed reported=off failure=none write_failed=false
-2026/12/16 15:59:02 FBS_OUT id=28 port=22393 op=status status=200 duration=1.119902149s outcome=observed reported=off failure=none write_failed=false
-2026/12/16 15:59:02 FBS_OUT id=35 port=21729 op=status status=200 duration=1.107614687s outcome=observed reported=off failure=none write_failed=false
-2026/12/16 15:59:03 FBS_OUT id=8 port=25182 op=status status=200 duration=2.18990276s outcome=observed reported=off failure=none write_failed=false
+2026/12/16 15:58:54 FBS_IN id=1 tool="TOOL-cc57a9549108a8ee322c3a3af541c025" port=port-c404e33f478d8e5166721a0cc2de1ee1 op=on method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-abc1d8e44e0fba00cced1ca7b897f8b1
+2026/12/16 15:58:54 FBS_OUT id=1 port=port-c404e33f478d8e5166721a0cc2de1ee1 op=on status=200 duration=207.997891ms outcome=acknowledged reported=on failure=none write_failed=false
+2026/12/16 15:59:00 FBS_IN id=2 tool="TOOL-aa503b8d7cc8a47bb31c286c446c2b23" port=port-c170dc09db9bf5154c2a166e6782a0eb op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-845250a2197469e10bfd2701337d9d9b
+2026/12/16 15:59:00 FBS_OUT id=2 port=port-c170dc09db9bf5154c2a166e6782a0eb op=status status=200 duration=3.428538ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=3ms connection_reused=false tls_resumed=false write_failed=false
+2026/12/16 15:59:00 FBS_IN id=3 tool="TOOL-54bed91f481cc863a23476dfcdce87f7" port=port-3270769a33c2018ba17601e153c2da5e op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-79b3a1efad9ca9260eeea2aaa68e3639
+2026/12/16 15:59:00 FBS_IN id=4 tool="TOOL-2ed635ac5e434d2d6b6ba0969b17718a" port=port-79fa98d61e0d7a61f94c6394a9f4178c op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-83960df5f4ebc9550f3674b2f3b2e6f7
+2026/12/16 15:59:00 FBS_OUT id=4 port=port-79fa98d61e0d7a61f94c6394a9f4178c op=status status=200 duration=3.181507ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=3ms connection_reused=false tls_resumed=false write_failed=false
+2026/12/16 15:59:00 FBS_IN id=5 tool="TOOL-50724a17d797b836b5b8f214c8737b49" port=port-96c78b770fa339a9ed646c4df711ef72 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-b4450409919ebf2052e6cf02603098b0
+2026/12/16 15:59:00 FBS_IN id=6 tool="TOOL-92a9b4f1d8722776ca09c080c58383c8" port=port-2464f1c9e5925c5ff3cd0f3abb4436ce op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-bae9f4f1facf2846e1122952edc911f6
+2026/12/16 15:59:00 FBS_IN id=7 tool="TOOL-b330f876fec178d358b30e4a6de5b8e3" port=port-9a1ca6bc6e07446a1dc6d044c1740668 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-5880395317d4e3d0e14e07681cfc1938
+2026/12/16 15:59:00 FBS_IN id=8 tool="TOOL-34cf16656475a13f7dc2f4255c861691" port=port-2eedb02ff6410b2d872dc0e8a4759498 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-23f0142b002265526545b871fe042603
+2026/12/16 15:59:00 FBS_IN id=9 tool="TOOL-60aeddfa937d8dabc9bd703fc1f7ac30" port=port-082efcdecb47d8b98684e6a43a23bf64 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-adcf97941a43e3e6dadb59b67fe172dd
+2026/12/16 15:59:00 FBS_IN id=10 tool="TOOL-120fc44e47b183570abdcc18e5545cb9" port=port-eb2cc636d17818ff8a7a837d02eb04e9 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-c7fb9fe0982489b8fcddacc3dc88d407
+2026/12/16 15:59:00 FBS_IN id=11 tool="TOOL-f4adf043867bbe9bd27080c6151b8bd0" port=port-3af10d441d5d2ff596eeebc1ec507b3f op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-767e50b8e7dd227931913d9b756044c7
+2026/12/16 15:59:00 FBS_IN id=12 tool="TOOL-cc57a9549108a8ee322c3a3af541c025" port=port-c404e33f478d8e5166721a0cc2de1ee1 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-abc1d8e44e0fba00cced1ca7b897f8b1
+2026/12/16 15:59:00 FBS_IN id=13 tool="TOOL-082de268e6aea2a641257b5942a92b80" port=port-47b73e694c60029331bba129a6085e6e op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-f6ddf1f813d9581fc22a6c78caf40b12
+2026/12/16 15:59:00 FBS_IN id=14 tool="TOOL-325e219686a1e024487c7a378a3b833b" port=port-8369d2137b85279682fe775b14d795f8 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-69ed87fc8e035034e340107b82478882
+2026/12/16 15:59:00 FBS_IN id=15 tool="TOOL-2cad1acdc4721878cf8ef991dfb67d4d" port=port-a4fb2641a31c761ef263f6fd8786ebb9 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-257d01bce41b8ef0cd9f4461297b7238
+2026/12/16 15:59:00 FBS_OUT id=14 port=port-8369d2137b85279682fe775b14d795f8 op=status status=200 duration=4.071918ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=4ms connection_reused=false tls_resumed=false write_failed=false
+2026/12/16 15:59:00 FBS_IN id=16 tool="TOOL-b85874c4ddaf511570574d108edb0b91" port=port-cce6a4c7bc752ea92fef01617f22ac2c op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-4023daa1abf063b3458ec9d138c4af65
+2026/12/16 15:59:00 FBS_IN id=17 tool="TOOL-2fbfc367a50ed67895b4e784ec6cdbe8" port=port-1cdbe8a1cad45696107747f0092543e9 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-588ead890ddf9fe162d556098b2487a3
+2026/12/16 15:59:00 FBS_IN id=18 tool="TOOL-58982ef8245fbf1b07676ba993d6d203" port=port-cfb013c6371afbdc721e3326fd4597ba op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-6e4ecda61cd2d797906d902e0f37ae2c
+2026/12/16 15:59:00 FBS_IN id=19 tool="TOOL-03daaeb241e73d0fc523ba43968bb884" port=port-d922edb9207e9716c63491cb1a79d459 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-d2eee6b6638f98db3126b4758e9faca2
+2026/12/16 15:59:00 FBS_IN id=20 tool="TOOL-858bac69d185df77f1acab142dd5fef8" port=port-7f17ae199a5b8a1108f6a6afdf5a1e5f op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-bf7c5c0686d3e6f1b99595d56e183039
+2026/12/16 15:59:00 FBS_IN id=21 tool="TOOL-579160a138a8a31eb8efe7ebc1cfd12d" port=port-90438ae2325c10bde08a9183dd07d1e6 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-3a43364da726153106a1e9d02cc4aea7
+2026/12/16 15:59:00 FBS_IN id=22 tool="TOOL-9c7f41b196526f77d2f35cab56d8c7c9" port=port-fd5f4bccf1c778d5dfc8ec16a7e70ef8 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-bf9af8d5667009d034d5c8e1ba19c1c3
+2026/12/16 15:59:00 FBS_IN id=23 tool="TOOL-dbcf9a8d718132f701c4c77888219e15" port=port-7d6216ca3942a4cc36810834a0a6debb op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-893e96e857d39668133add80c2c5a683
+2026/12/16 15:59:01 FBS_IN id=24 tool="TOOL-2666469cf56ff357e9ac42dad3b0a121" port=port-988ea1665784c3944d7c971e81550c8a op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-f3db1c3a38ec1fe0db360ac4950b71aa
+2026/12/16 15:59:01 FBS_IN id=25 tool="TOOL-2f9b6221733c97eb000c1981e2a3af88" port=port-2d95ffae690490cb4a128289befbe06d op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-109d07a1cc743c197ba491da88eaed12
+2026/12/16 15:59:01 FBS_IN id=26 tool="TOOL-25648d126106b8296e741dd606ad5358" port=port-21108f63547ba8a557fcfd9042b01e23 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-8e596d5c277dca56681e10773cf2a7c1
+2026/12/16 15:59:01 FBS_IN id=27 tool="TOOL-27a45b9526e2063ef3401d2feb55c411" port=port-fd335a54e78d03abbba719c1f38f87e6 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-06db8204854e9f0e3c3c3978cd25cb8f
+2026/12/16 15:59:01 FBS_IN id=28 tool="TOOL-ed6f13b44ad7eb8f218d38d50fceb4a0" port=port-ae1b3b4c58a8a0373ed363fde8442229 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-9192e6e4a35ba6df148b5bd531a9e75c
+2026/12/16 15:59:01 FBS_IN id=29 tool="TOOL-b23cf41acee0a74f7e60eb8625223c23" port=port-e114d280e0bf89a479876544795c934a op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-2228d39ee1d22ce897426ceb13d2a418
+2026/12/16 15:59:01 FBS_IN id=30 tool="TOOL-324b4b846d4cce3e9cfc32b56740ed93" port=port-c90f4c028176509a0af375b23d724065 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-30a53646cc2da172ec562117ffa01b0f
+2026/12/16 15:59:01 FBS_IN id=31 tool="TOOL-3c0205a908843e860cb09433d2ded4ed" port=port-8b542ae5cd02ed229bc6e2122031f39e op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-ab19d43ba18d61e67cb3c60aa185e971
+2026/12/16 15:59:01 FBS_OUT id=30 port=port-c90f4c028176509a0af375b23d724065 op=status status=200 duration=7.245604ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=7ms connection_reused=false tls_resumed=false write_failed=false
+2026/12/16 15:59:01 FBS_OUT id=3 port=port-3270769a33c2018ba17601e153c2da5e op=status status=200 duration=210.253419ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 15:59:01 FBS_OUT id=5 port=port-96c78b770fa339a9ed646c4df711ef72 op=status status=200 duration=211.431198ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 15:59:01 FBS_IN id=32 tool="TOOL-02ec517b3536dabbd609fa4325c26c13" port=port-2962d9dc15dd78bdca769176a4bcc8c9 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-fe3dbb9d9bc51e7797074d31e9dc39dc
+2026/12/16 15:59:01 FBS_OUT id=6 port=port-2464f1c9e5925c5ff3cd0f3abb4436ce op=status status=200 duration=215.566673ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 15:59:01 FBS_OUT id=7 port=port-9a1ca6bc6e07446a1dc6d044c1740668 op=status status=200 duration=207.344016ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 15:59:01 FBS_OUT id=9 port=port-082efcdecb47d8b98684e6a43a23bf64 op=status status=200 duration=208.678298ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 15:59:01 FBS_OUT id=11 port=port-3af10d441d5d2ff596eeebc1ec507b3f op=status status=200 duration=211.134951ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 15:59:01 FBS_OUT id=12 port=port-c404e33f478d8e5166721a0cc2de1ee1 op=status status=200 duration=208.548323ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 15:59:01 FBS_OUT id=13 port=port-47b73e694c60029331bba129a6085e6e op=status status=200 duration=206.283877ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 15:59:01 FBS_OUT id=16 port=port-cce6a4c7bc752ea92fef01617f22ac2c op=status status=200 duration=201.82823ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 15:59:01 FBS_IN id=33 tool="TOOL-dfeb5efd490cd598d96cdc178b2ce96f" port=port-ce522f22224e2b25ae187b941ad0171e op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-2e02167d8bfe5414e85b7a5bc32d70ff
+2026/12/16 15:59:01 FBS_OUT id=18 port=port-cfb013c6371afbdc721e3326fd4597ba op=status status=200 duration=204.608227ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 15:59:01 FBS_OUT id=19 port=port-d922edb9207e9716c63491cb1a79d459 op=status status=200 duration=205.68442ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 15:59:01 FBS_OUT id=21 port=port-90438ae2325c10bde08a9183dd07d1e6 op=status status=200 duration=210.915972ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 15:59:01 FBS_OUT id=23 port=port-7d6216ca3942a4cc36810834a0a6debb op=status status=200 duration=209.324341ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 15:59:01 FBS_IN id=34 tool="TOOL-26a34349209807e9f597d8d98dfb08cc" port=port-2552059a680c87bc6995e00c23a48f46 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-e5b494cbc78114fe567884829ee0fd14
+2026/12/16 15:59:01 FBS_IN id=35 tool="TOOL-bc7698ec5b1aed70aa3daf01463572de" port=port-3def6969574950795f4a4270238c3eb3 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-7f9da3e3d8ff28ba88e9fcb275b6bfcf
+2026/12/16 15:59:01 FBS_OUT id=24 port=port-988ea1665784c3944d7c971e81550c8a op=status status=200 duration=215.521757ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 15:59:01 FBS_OUT id=27 port=port-fd335a54e78d03abbba719c1f38f87e6 op=status status=200 duration=212.918846ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 15:59:01 FBS_OUT id=25 port=port-2d95ffae690490cb4a128289befbe06d op=status status=200 duration=220.029268ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 15:59:01 FBS_OUT id=31 port=port-8b542ae5cd02ed229bc6e2122031f39e op=status status=200 duration=220.412167ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 15:59:01 FBS_OUT id=26 port=port-21108f63547ba8a557fcfd9042b01e23 op=status status=200 duration=235.505143ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 15:59:01 FBS_OUT id=32 port=port-2962d9dc15dd78bdca769176a4bcc8c9 op=status status=200 duration=208.351704ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 15:59:01 FBS_OUT id=33 port=port-ce522f22224e2b25ae187b941ad0171e op=status status=200 duration=209.371833ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 15:59:01 FBS_OUT id=34 port=port-2552059a680c87bc6995e00c23a48f46 op=status status=200 duration=212.350949ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 15:59:02 FBS_OUT id=10 port=port-eb2cc636d17818ff8a7a837d02eb04e9 op=status status=200 duration=1.106335192s outcome=observed reported=off failure=none write_failed=false
+2026/12/16 15:59:02 FBS_OUT id=15 port=port-a4fb2641a31c761ef263f6fd8786ebb9 op=status status=200 duration=1.118857114s outcome=observed reported=on failure=none write_failed=false
+2026/12/16 15:59:02 FBS_OUT id=17 port=port-1cdbe8a1cad45696107747f0092543e9 op=status status=200 duration=1.10402798s outcome=observed reported=off failure=none write_failed=false
+2026/12/16 15:59:02 FBS_OUT id=22 port=port-fd5f4bccf1c778d5dfc8ec16a7e70ef8 op=status status=200 duration=1.11795242s outcome=observed reported=off failure=none write_failed=false
+2026/12/16 15:59:02 FBS_OUT id=20 port=port-7f17ae199a5b8a1108f6a6afdf5a1e5f op=status status=200 duration=1.12189434s outcome=observed reported=on failure=none write_failed=false
+2026/12/16 15:59:02 FBS_OUT id=29 port=port-e114d280e0bf89a479876544795c934a op=status status=200 duration=1.10959943s outcome=observed reported=off failure=none write_failed=false
+2026/12/16 15:59:02 FBS_OUT id=28 port=port-ae1b3b4c58a8a0373ed363fde8442229 op=status status=200 duration=1.119902149s outcome=observed reported=off failure=none write_failed=false
+2026/12/16 15:59:02 FBS_OUT id=35 port=port-3def6969574950795f4a4270238c3eb3 op=status status=200 duration=1.107614687s outcome=observed reported=off failure=none write_failed=false
+2026/12/16 15:59:03 FBS_OUT id=8 port=port-2eedb02ff6410b2d872dc0e8a4759498 op=status status=200 duration=2.18990276s outcome=observed reported=off failure=none write_failed=false
 2026/12/16 15:59:42 PROCESS_HEALTH interval_ms=59999 cpu_percent=0.39 rss_bytes=25698304 heap_bytes=2799400 alloc_bytes_delta=5444592 goroutines=92 gc_cycles_delta=4 gc_cycles_total=13 gc_cpu_seconds_est_total=0.074797 archive_dropped_total=0
 2026/12/16 16:00:42 PROCESS_HEALTH interval_ms=60000 cpu_percent=0.04 rss_bytes=25948160 heap_bytes=2354464 alloc_bytes_delta=1250760 goroutines=91 gc_cycles_delta=1 gc_cycles_total=14 gc_cpu_seconds_est_total=0.081091 archive_dropped_total=0
 2026/12/16 16:01:42 PROCESS_HEALTH interval_ms=60041 cpu_percent=0.00 rss_bytes=25948160 heap_bytes=2354464 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=14 gc_cpu_seconds_est_total=0.081091 archive_dropped_total=0
@@ -127,11 +126,11 @@
 2026/12/16 16:12:42 PROCESS_HEALTH interval_ms=60041 cpu_percent=0.00 rss_bytes=23797760 heap_bytes=1654840 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=19 gc_cpu_seconds_est_total=0.100374 archive_dropped_total=0
 2026/12/16 16:13:42 PROCESS_HEALTH interval_ms=59960 cpu_percent=0.01 rss_bytes=23732224 heap_bytes=1654112 alloc_bytes_delta=6872 goroutines=91 gc_cycles_delta=1 gc_cycles_total=20 gc_cpu_seconds_est_total=0.104099 archive_dropped_total=0
 2026/12/16 16:14:42 PROCESS_HEALTH interval_ms=60039 cpu_percent=0.00 rss_bytes=23732224 heap_bytes=1654112 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=20 gc_cpu_seconds_est_total=0.104099 archive_dropped_total=0
-2026/12/16 16:15:32 FBS_IN id=36 tool="TOOL-484" port=22626 op=on method=GET remote=192.0.2.233:38604
-2026/12/16 16:15:32 FBS_OUT id=36 port=22626 op=on status=200 duration=202.847483ms outcome=acknowledged reported=on failure=none write_failed=false
+2026/12/16 16:15:32 FBS_IN id=36 tool="TOOL-02ec517b3536dabbd609fa4325c26c13" port=port-2962d9dc15dd78bdca769176a4bcc8c9 op=on method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-9b781eb14e76b1b1301af35dbffb96f1
+2026/12/16 16:15:32 FBS_OUT id=36 port=port-2962d9dc15dd78bdca769176a4bcc8c9 op=on status=200 duration=202.847483ms outcome=acknowledged reported=on failure=none write_failed=false
 2026/12/16 16:15:42 PROCESS_HEALTH interval_ms=59958 cpu_percent=0.01 rss_bytes=23990272 heap_bytes=1678880 alloc_bytes_delta=24768 goroutines=92 gc_cycles_delta=0 gc_cycles_total=20 gc_cpu_seconds_est_total=0.104388 archive_dropped_total=0
-2026/12/16 16:15:49 FBS_IN id=37 tool="TOOL-536" port=24392 op=on method=GET remote=192.0.2.233:35333
-2026/12/16 16:15:49 FBS_OUT id=37 port=24392 op=on status=200 duration=224.51582ms outcome=acknowledged reported=on failure=none write_failed=false
+2026/12/16 16:15:49 FBS_IN id=37 tool="TOOL-3c0205a908843e860cb09433d2ded4ed" port=port-8b542ae5cd02ed229bc6e2122031f39e op=on method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-d699991a003ea1cc80eafbade8102fc5
+2026/12/16 16:15:49 FBS_OUT id=37 port=port-8b542ae5cd02ed229bc6e2122031f39e op=on status=200 duration=224.51582ms outcome=acknowledged reported=on failure=none write_failed=false
 2026/12/16 16:16:42 PROCESS_HEALTH interval_ms=60003 cpu_percent=0.02 rss_bytes=23990272 heap_bytes=1697656 alloc_bytes_delta=134960 goroutines=91 gc_cycles_delta=1 gc_cycles_total=21 gc_cpu_seconds_est_total=0.108286 archive_dropped_total=0
 2026/12/16 16:17:42 PROCESS_HEALTH interval_ms=60008 cpu_percent=0.00 rss_bytes=23990272 heap_bytes=1697656 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=21 gc_cpu_seconds_est_total=0.108599 archive_dropped_total=0
 2026/12/16 16:18:42 PROCESS_HEALTH interval_ms=60029 cpu_percent=0.01 rss_bytes=23990272 heap_bytes=1688784 alloc_bytes_delta=117696 goroutines=91 gc_cycles_delta=1 gc_cycles_total=22 gc_cpu_seconds_est_total=0.112415 archive_dropped_total=0
@@ -139,8 +138,8 @@
 2026/12/16 16:20:42 PROCESS_HEALTH interval_ms=60019 cpu_percent=0.01 rss_bytes=23834624 heap_bytes=1659712 alloc_bytes_delta=8920 goroutines=91 gc_cycles_delta=1 gc_cycles_total=23 gc_cpu_seconds_est_total=0.116083 archive_dropped_total=0
 2026/12/16 16:21:42 PROCESS_HEALTH interval_ms=59990 cpu_percent=0.00 rss_bytes=23834624 heap_bytes=1659712 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=23 gc_cpu_seconds_est_total=0.116382 archive_dropped_total=0
 2026/12/16 16:22:42 PROCESS_HEALTH interval_ms=60009 cpu_percent=0.01 rss_bytes=23810048 heap_bytes=1658680 alloc_bytes_delta=7872 goroutines=91 gc_cycles_delta=1 gc_cycles_total=24 gc_cpu_seconds_est_total=0.119810 archive_dropped_total=0
-2026/12/16 16:23:17 FBS_IN id=38 tool="TOOL-720" port=21340 op=on method=GET remote=192.0.2.233:49102
-2026/12/16 16:23:17 FBS_OUT id=38 port=21340 op=on status=200 duration=206.435731ms outcome=acknowledged reported=on failure=none write_failed=false
+2026/12/16 16:23:17 FBS_IN id=38 tool="TOOL-25648d126106b8296e741dd606ad5358" port=port-21108f63547ba8a557fcfd9042b01e23 op=on method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-3d77e4f86a3917e07197e9641e273d4a
+2026/12/16 16:23:17 FBS_OUT id=38 port=port-21108f63547ba8a557fcfd9042b01e23 op=on status=200 duration=206.435731ms outcome=acknowledged reported=on failure=none write_failed=false
 2026/12/16 16:23:42 PROCESS_HEALTH interval_ms=59960 cpu_percent=0.01 rss_bytes=23810048 heap_bytes=1679224 alloc_bytes_delta=20544 goroutines=92 gc_cycles_delta=0 gc_cycles_total=24 gc_cpu_seconds_est_total=0.119810 archive_dropped_total=0
 2026/12/16 16:24:42 PROCESS_HEALTH interval_ms=59998 cpu_percent=0.01 rss_bytes=23810048 heap_bytes=1679080 alloc_bytes_delta=117928 goroutines=91 gc_cycles_delta=1 gc_cycles_total=25 gc_cpu_seconds_est_total=0.123472 archive_dropped_total=0
 2026/12/16 16:25:42 PROCESS_HEALTH interval_ms=60041 cpu_percent=0.00 rss_bytes=23810048 heap_bytes=1679080 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=25 gc_cpu_seconds_est_total=0.123472 archive_dropped_total=0
@@ -152,156 +151,156 @@
 2026/12/16 16:31:42 PROCESS_HEALTH interval_ms=60038 cpu_percent=0.01 rss_bytes=28692480 heap_bytes=1659640 alloc_bytes_delta=13472 goroutines=91 gc_cycles_delta=1 gc_cycles_total=28 gc_cpu_seconds_est_total=0.134809 archive_dropped_total=0
 2026/12/16 16:32:42 PROCESS_HEALTH interval_ms=59971 cpu_percent=0.00 rss_bytes=28692480 heap_bytes=1659640 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=28 gc_cpu_seconds_est_total=0.135073 archive_dropped_total=0
 2026/12/16 16:33:42 PROCESS_HEALTH interval_ms=60029 cpu_percent=0.01 rss_bytes=28692480 heap_bytes=1659880 alloc_bytes_delta=8368 goroutines=91 gc_cycles_delta=1 gc_cycles_total=29 gc_cpu_seconds_est_total=0.139292 archive_dropped_total=0
-2026/12/16 16:34:07 FBS_IN id=39 tool="TOOL-776" port=25859 op=on method=GET remote=192.0.2.233:60929
-2026/12/16 16:34:07 FBS_OUT id=39 port=25859 op=on status=200 duration=326.302056ms outcome=acknowledged reported=on failure=none write_failed=false
+2026/12/16 16:34:07 FBS_IN id=39 tool="TOOL-2f9b6221733c97eb000c1981e2a3af88" port=port-2d95ffae690490cb4a128289befbe06d op=on method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-15ac595e9f8bdf3571c8e4533db5b610
+2026/12/16 16:34:07 FBS_OUT id=39 port=port-2d95ffae690490cb4a128289befbe06d op=on status=200 duration=326.302056ms outcome=acknowledged reported=on failure=none write_failed=false
 2026/12/16 16:34:42 PROCESS_HEALTH interval_ms=59958 cpu_percent=0.01 rss_bytes=28692480 heap_bytes=1681576 alloc_bytes_delta=21696 goroutines=91 gc_cycles_delta=0 gc_cycles_total=29 gc_cpu_seconds_est_total=0.139292 archive_dropped_total=0
 2026/12/16 16:35:42 PROCESS_HEALTH interval_ms=60000 cpu_percent=0.01 rss_bytes=28692480 heap_bytes=1675896 alloc_bytes_delta=114080 goroutines=91 gc_cycles_delta=1 gc_cycles_total=30 gc_cpu_seconds_est_total=0.142976 archive_dropped_total=0
 2026/12/16 16:36:42 PROCESS_HEALTH interval_ms=60041 cpu_percent=0.00 rss_bytes=28692480 heap_bytes=1675896 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=30 gc_cpu_seconds_est_total=0.142976 archive_dropped_total=0
 2026/12/16 16:37:42 PROCESS_HEALTH interval_ms=59961 cpu_percent=0.01 rss_bytes=28692480 heap_bytes=1654280 alloc_bytes_delta=7368 goroutines=91 gc_cycles_delta=1 gc_cycles_total=31 gc_cpu_seconds_est_total=0.146549 archive_dropped_total=0
-2026/12/16 16:37:59 FBS_IN id=40 tool="TOOL-750" port=25167 op=status method=GET remote=192.0.2.233:48794
-2026/12/16 16:37:59 FBS_IN id=41 tool="TOOL-864" port=26471 op=status method=GET remote=192.0.2.233:33921
-2026/12/16 16:37:59 FBS_OUT id=41 port=26471 op=status status=200 duration=2.478346ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=2ms connection_reused=false tls_resumed=false write_failed=false
-2026/12/16 16:37:59 FBS_IN id=42 tool="TOOL-184" port=25298 op=status method=GET remote=192.0.2.233:52961
-2026/12/16 16:37:59 FBS_IN id=43 tool="TOOL-776" port=25859 op=status method=GET remote=192.0.2.233:51083
-2026/12/16 16:37:59 FBS_IN id=44 tool="TOOL-505" port=28910 op=status method=GET remote=192.0.2.233:42607
-2026/12/16 16:37:59 FBS_IN id=45 tool="TOOL-500" port=25104 op=status method=GET remote=192.0.2.233:36099
-2026/12/16 16:37:59 FBS_IN id=46 tool="TOOL-130" port=27805 op=status method=GET remote=192.0.2.233:60835
-2026/12/16 16:37:59 FBS_IN id=47 tool="TOOL-720" port=21340 op=status method=GET remote=192.0.2.233:45420
-2026/12/16 16:37:59 FBS_IN id=48 tool="TOOL-661" port=27427 op=status method=GET remote=192.0.2.233:40207
-2026/12/16 16:37:59 FBS_OUT id=40 port=25167 op=status status=200 duration=211.806946ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:37:59 FBS_OUT id=42 port=25298 op=status status=200 duration=213.304198ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:37:59 FBS_OUT id=43 port=25859 op=status status=200 duration=211.4094ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:37:59 FBS_IN id=49 tool="TOOL-023" port=21084 op=status method=GET remote=192.0.2.233:51273
-2026/12/16 16:37:59 FBS_OUT id=49 port=21084 op=status status=200 duration=2.578907ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=2ms connection_reused=false tls_resumed=false write_failed=false
-2026/12/16 16:37:59 FBS_IN id=50 tool="TOOL-487" port=26939 op=status method=GET remote=192.0.2.233:32879
-2026/12/16 16:37:59 FBS_OUT id=45 port=25104 op=status status=200 duration=204.338471ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:37:59 FBS_IN id=51 tool="TOOL-043" port=22393 op=status method=GET remote=192.0.2.233:46747
-2026/12/16 16:37:59 FBS_IN id=52 tool="TOOL-195" port=21729 op=status method=GET remote=192.0.2.233:55576
-2026/12/16 16:37:59 FBS_IN id=53 tool="TOOL-863" port=24398 op=status method=GET remote=192.0.2.233:64049
-2026/12/16 16:37:59 FBS_IN id=54 tool="TOOL-875" port=20049 op=status method=GET remote=192.0.2.233:48260
-2026/12/16 16:37:59 FBS_IN id=55 tool="TOOL-651" port=23116 op=status method=GET remote=192.0.2.233:52727
-2026/12/16 16:37:59 FBS_IN id=57 tool="TOOL-684" port=29119 op=status method=GET remote=192.0.2.233:61144
-2026/12/16 16:37:59 FBS_IN id=56 tool="TOOL-756" port=20045 op=status method=GET remote=192.0.2.233:55504
-2026/12/16 16:37:59 FBS_OUT id=54 port=20049 op=status status=200 duration=3.182784ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=3ms connection_reused=false tls_resumed=false write_failed=false
-2026/12/16 16:37:59 FBS_IN id=58 tool="TOOL-536" port=24392 op=status method=GET remote=192.0.2.233:51137
-2026/12/16 16:37:59 FBS_IN id=59 tool="TOOL-364" port=25201 op=status method=GET remote=192.0.2.233:50991
-2026/12/16 16:37:59 FBS_IN id=60 tool="TOOL-915" port=27120 op=status method=GET remote=192.0.2.233:33376
-2026/12/16 16:37:59 FBS_IN id=61 tool="TOOL-796" port=20765 op=status method=GET remote=192.0.2.233:47321
-2026/12/16 16:37:59 FBS_IN id=62 tool="TOOL-557" port=21680 op=status method=GET remote=192.0.2.233:55638
-2026/12/16 16:37:59 FBS_IN id=63 tool="TOOL-804" port=25182 op=status method=GET remote=192.0.2.233:43398
-2026/12/16 16:37:59 FBS_IN id=64 tool="TOOL-320" port=20321 op=status method=GET remote=192.0.2.233:46176
-2026/12/16 16:37:59 FBS_OUT id=60 port=27120 op=status status=200 duration=2.914308ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=3ms connection_reused=false tls_resumed=false write_failed=false
-2026/12/16 16:37:59 FBS_IN id=65 tool="TOOL-484" port=22626 op=status method=GET remote=192.0.2.233:64140
-2026/12/16 16:37:59 FBS_IN id=66 tool="TOOL-095" port=22934 op=status method=GET remote=192.0.2.233:39175
-2026/12/16 16:37:59 FBS_IN id=67 tool="TOOL-380" port=26433 op=status method=GET remote=192.0.2.233:36103
-2026/12/16 16:37:59 FBS_IN id=68 tool="TOOL-013" port=29609 op=status method=GET remote=192.0.2.233:55152
-2026/12/16 16:37:59 FBS_IN id=69 tool="TOOL-234" port=25081 op=status method=GET remote=192.0.2.233:56368
-2026/12/16 16:37:59 FBS_IN id=70 tool="TOOL-233" port=29992 op=status method=GET remote=192.0.2.233:64060
-2026/12/16 16:37:59 FBS_IN id=71 tool="TOOL-917" port=27938 op=status method=GET remote=192.0.2.233:34064
-2026/12/16 16:37:59 FBS_IN id=72 tool="TOOL-279" port=28826 op=status method=GET remote=192.0.2.233:32771
-2026/12/16 16:37:59 FBS_IN id=73 tool="TOOL-787" port=28283 op=status method=GET remote=192.0.2.233:41141
-2026/12/16 16:37:59 FBS_OUT id=47 port=21340 op=status status=200 duration=245.880495ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:37:59 FBS_OUT id=57 port=29119 op=status status=200 duration=204.450072ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:37:59 FBS_OUT id=56 port=20045 op=status status=200 duration=209.820418ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:37:59 FBS_OUT id=61 port=20765 op=status status=200 duration=203.738096ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:37:59 FBS_OUT id=59 port=25201 op=status status=200 duration=207.382392ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:37:59 FBS_OUT id=58 port=24392 op=status status=200 duration=214.833503ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:37:59 FBS_OUT id=66 port=22934 op=status status=200 duration=206.972235ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:37:59 FBS_OUT id=64 port=20321 op=status status=200 duration=208.354706ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:37:59 FBS_OUT id=65 port=22626 op=status status=200 duration=207.771225ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:37:59 FBS_OUT id=67 port=26433 op=status status=200 duration=211.208642ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:37:59 FBS_OUT id=69 port=25081 op=status status=200 duration=210.481497ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:37:59 FBS_OUT id=70 port=29992 op=status status=200 duration=211.499449ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:37:59 FBS_OUT id=62 port=21680 op=status status=200 duration=216.200321ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:37:59 FBS_OUT id=68 port=29609 op=status status=200 duration=212.969376ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:37:59 FBS_OUT id=73 port=28283 op=status status=200 duration=210.465682ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:37:59 FBS_OUT id=72 port=28826 op=status status=200 duration=212.86063ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:37:59 FBS_OUT id=71 port=27938 op=status status=200 duration=238.321995ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:38:00 FBS_OUT id=44 port=28910 op=status status=200 duration=1.133309462s outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:38:00 FBS_OUT id=46 port=27805 op=status status=200 duration=1.127975375s outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:38:00 FBS_OUT id=48 port=27427 op=status status=200 duration=1.127435813s outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:38:00 FBS_OUT id=50 port=26939 op=status status=200 duration=1.124825435s outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:38:00 FBS_OUT id=51 port=22393 op=status status=200 duration=1.124999493s outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:38:00 FBS_OUT id=53 port=24398 op=status status=200 duration=1.122391358s outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:38:00 FBS_OUT id=52 port=21729 op=status status=200 duration=1.129883822s outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:38:00 FBS_OUT id=55 port=23116 op=status status=200 duration=1.137268908s outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:38:00 FBS_OUT id=63 port=25182 op=status status=200 duration=1.136597462s outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:37:59 FBS_IN id=40 tool="TOOL-26a34349209807e9f597d8d98dfb08cc" port=port-2552059a680c87bc6995e00c23a48f46 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-46856c1368f0356b41a1337fb3346a86
+2026/12/16 16:37:59 FBS_IN id=41 tool="TOOL-324b4b846d4cce3e9cfc32b56740ed93" port=port-c90f4c028176509a0af375b23d724065 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-dd1129541ab3bfb79ef3994fed9bc06c
+2026/12/16 16:37:59 FBS_OUT id=41 port=port-c90f4c028176509a0af375b23d724065 op=status status=200 duration=2.478346ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=2ms connection_reused=false tls_resumed=false write_failed=false
+2026/12/16 16:37:59 FBS_IN id=42 tool="TOOL-92a9b4f1d8722776ca09c080c58383c8" port=port-2464f1c9e5925c5ff3cd0f3abb4436ce op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-8bfcddd40bb719019848434306ba1f23
+2026/12/16 16:37:59 FBS_IN id=43 tool="TOOL-2f9b6221733c97eb000c1981e2a3af88" port=port-2d95ffae690490cb4a128289befbe06d op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-82da054c23e2168baa11b7dbe836a388
+2026/12/16 16:37:59 FBS_IN id=44 tool="TOOL-858bac69d185df77f1acab142dd5fef8" port=port-7f17ae199a5b8a1108f6a6afdf5a1e5f op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-0f2ee5744ab2c8798318f0ddf4ab5645
+2026/12/16 16:37:59 FBS_IN id=45 tool="TOOL-58982ef8245fbf1b07676ba993d6d203" port=port-cfb013c6371afbdc721e3326fd4597ba op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-5f451f40f18a7159c3f27d961363578a
+2026/12/16 16:37:59 FBS_IN id=46 tool="TOOL-9c7f41b196526f77d2f35cab56d8c7c9" port=port-fd5f4bccf1c778d5dfc8ec16a7e70ef8 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-111671e5d9e051faa490b5a5afb2f24d
+2026/12/16 16:37:59 FBS_IN id=47 tool="TOOL-25648d126106b8296e741dd606ad5358" port=port-21108f63547ba8a557fcfd9042b01e23 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-9a449db65932f422148e6e64eb41b907
+2026/12/16 16:37:59 FBS_IN id=48 tool="TOOL-2cad1acdc4721878cf8ef991dfb67d4d" port=port-a4fb2641a31c761ef263f6fd8786ebb9 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-d37dfdaa17cf0c707ef9c374731ff822
+2026/12/16 16:37:59 FBS_OUT id=40 port=port-2552059a680c87bc6995e00c23a48f46 op=status status=200 duration=211.806946ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:37:59 FBS_OUT id=42 port=port-2464f1c9e5925c5ff3cd0f3abb4436ce op=status status=200 duration=213.304198ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:37:59 FBS_OUT id=43 port=port-2d95ffae690490cb4a128289befbe06d op=status status=200 duration=211.4094ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:37:59 FBS_IN id=49 tool="TOOL-2ed635ac5e434d2d6b6ba0969b17718a" port=port-79fa98d61e0d7a61f94c6394a9f4178c op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-e29fbd1fe36ee7762b0e055ce6cda857
+2026/12/16 16:37:59 FBS_OUT id=49 port=port-79fa98d61e0d7a61f94c6394a9f4178c op=status status=200 duration=2.578907ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=2ms connection_reused=false tls_resumed=false write_failed=false
+2026/12/16 16:37:59 FBS_IN id=50 tool="TOOL-120fc44e47b183570abdcc18e5545cb9" port=port-eb2cc636d17818ff8a7a837d02eb04e9 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-4630318a998efc17002f989cc1cdf337
+2026/12/16 16:37:59 FBS_OUT id=45 port=port-cfb013c6371afbdc721e3326fd4597ba op=status status=200 duration=204.338471ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:37:59 FBS_IN id=51 tool="TOOL-ed6f13b44ad7eb8f218d38d50fceb4a0" port=port-ae1b3b4c58a8a0373ed363fde8442229 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-16304add19decb59b9673707af9c8e80
+2026/12/16 16:37:59 FBS_IN id=52 tool="TOOL-bc7698ec5b1aed70aa3daf01463572de" port=port-3def6969574950795f4a4270238c3eb3 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-210c65f272c3c974ff36104d48fe9e54
+2026/12/16 16:37:59 FBS_IN id=53 tool="TOOL-2fbfc367a50ed67895b4e784ec6cdbe8" port=port-1cdbe8a1cad45696107747f0092543e9 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-3ebfdc62d914461f6e8d0f09362232f5
+2026/12/16 16:37:59 FBS_IN id=54 tool="TOOL-aa503b8d7cc8a47bb31c286c446c2b23" port=port-c170dc09db9bf5154c2a166e6782a0eb op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-72f9da1b522c4fe86087f3afe6a94e1c
+2026/12/16 16:37:59 FBS_IN id=55 tool="TOOL-b23cf41acee0a74f7e60eb8625223c23" port=port-e114d280e0bf89a479876544795c934a op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-c303881dcd90ba4c67361a662440488c
+2026/12/16 16:37:59 FBS_IN id=57 tool="TOOL-cc57a9549108a8ee322c3a3af541c025" port=port-c404e33f478d8e5166721a0cc2de1ee1 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-0b3b04a42f4335ad0d45e1619b7ff076
+2026/12/16 16:37:59 FBS_IN id=56 tool="TOOL-54bed91f481cc863a23476dfcdce87f7" port=port-3270769a33c2018ba17601e153c2da5e op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-847a0244e6e7a43fcb76ebb97fc4c293
+2026/12/16 16:37:59 FBS_OUT id=54 port=port-c170dc09db9bf5154c2a166e6782a0eb op=status status=200 duration=3.182784ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=3ms connection_reused=false tls_resumed=false write_failed=false
+2026/12/16 16:37:59 FBS_IN id=58 tool="TOOL-3c0205a908843e860cb09433d2ded4ed" port=port-8b542ae5cd02ed229bc6e2122031f39e op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-92cf2257c1fe3f2199fa05a87cb45745
+2026/12/16 16:37:59 FBS_IN id=59 tool="TOOL-50724a17d797b836b5b8f214c8737b49" port=port-96c78b770fa339a9ed646c4df711ef72 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-72f008b52d46f452b3fe9b3f46bb7228
+2026/12/16 16:37:59 FBS_IN id=60 tool="TOOL-325e219686a1e024487c7a378a3b833b" port=port-8369d2137b85279682fe775b14d795f8 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-b2ac0724eb4aa11b886c45746fa6c943
+2026/12/16 16:37:59 FBS_IN id=61 tool="TOOL-60aeddfa937d8dabc9bd703fc1f7ac30" port=port-082efcdecb47d8b98684e6a43a23bf64 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-caccbd7c690ceeeff4c5a588d51c0e38
+2026/12/16 16:37:59 FBS_IN id=62 tool="TOOL-f4adf043867bbe9bd27080c6151b8bd0" port=port-3af10d441d5d2ff596eeebc1ec507b3f op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-f1ee4f61eaedf7f7b61da17276497276
+2026/12/16 16:37:59 FBS_IN id=63 tool="TOOL-34cf16656475a13f7dc2f4255c861691" port=port-2eedb02ff6410b2d872dc0e8a4759498 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-797704db4e3283609ef655a392360bc4
+2026/12/16 16:37:59 FBS_IN id=64 tool="TOOL-579160a138a8a31eb8efe7ebc1cfd12d" port=port-90438ae2325c10bde08a9183dd07d1e6 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-e1c1e16f8f57b72834283c141d518c45
+2026/12/16 16:37:59 FBS_OUT id=60 port=port-8369d2137b85279682fe775b14d795f8 op=status status=200 duration=2.914308ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=3ms connection_reused=false tls_resumed=false write_failed=false
+2026/12/16 16:37:59 FBS_IN id=65 tool="TOOL-02ec517b3536dabbd609fa4325c26c13" port=port-2962d9dc15dd78bdca769176a4bcc8c9 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-5427d61e2b53792d3c82c9baa9b294f8
+2026/12/16 16:37:59 FBS_IN id=66 tool="TOOL-dbcf9a8d718132f701c4c77888219e15" port=port-7d6216ca3942a4cc36810834a0a6debb op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-b5f5548d5f7464eef48ea078903ea98b
+2026/12/16 16:37:59 FBS_IN id=67 tool="TOOL-03daaeb241e73d0fc523ba43968bb884" port=port-d922edb9207e9716c63491cb1a79d459 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-40934fb7e56598ad20cca5c96f16f74a
+2026/12/16 16:37:59 FBS_IN id=68 tool="TOOL-b85874c4ddaf511570574d108edb0b91" port=port-cce6a4c7bc752ea92fef01617f22ac2c op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-1b34d6b93dafc64fdc495434d3620a20
+2026/12/16 16:37:59 FBS_IN id=69 tool="TOOL-27a45b9526e2063ef3401d2feb55c411" port=port-fd335a54e78d03abbba719c1f38f87e6 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-78a1ef487e7c01ebe987617057847b21
+2026/12/16 16:37:59 FBS_IN id=70 tool="TOOL-2666469cf56ff357e9ac42dad3b0a121" port=port-988ea1665784c3944d7c971e81550c8a op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-96e9706bf8bb2804af12844e38782028
+2026/12/16 16:37:59 FBS_IN id=71 tool="TOOL-dfeb5efd490cd598d96cdc178b2ce96f" port=port-ce522f22224e2b25ae187b941ad0171e op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-916edc65e1a07122b434ef153c5f8f78
+2026/12/16 16:37:59 FBS_IN id=72 tool="TOOL-b330f876fec178d358b30e4a6de5b8e3" port=port-9a1ca6bc6e07446a1dc6d044c1740668 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-40f107b90b5cd94563491dafcd4a1349
+2026/12/16 16:37:59 FBS_IN id=73 tool="TOOL-082de268e6aea2a641257b5942a92b80" port=port-47b73e694c60029331bba129a6085e6e op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-256a5277e7e81e1394d84a50146ec358
+2026/12/16 16:37:59 FBS_OUT id=47 port=port-21108f63547ba8a557fcfd9042b01e23 op=status status=200 duration=245.880495ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:37:59 FBS_OUT id=57 port=port-c404e33f478d8e5166721a0cc2de1ee1 op=status status=200 duration=204.450072ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:37:59 FBS_OUT id=56 port=port-3270769a33c2018ba17601e153c2da5e op=status status=200 duration=209.820418ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:37:59 FBS_OUT id=61 port=port-082efcdecb47d8b98684e6a43a23bf64 op=status status=200 duration=203.738096ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:37:59 FBS_OUT id=59 port=port-96c78b770fa339a9ed646c4df711ef72 op=status status=200 duration=207.382392ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:37:59 FBS_OUT id=58 port=port-8b542ae5cd02ed229bc6e2122031f39e op=status status=200 duration=214.833503ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:37:59 FBS_OUT id=66 port=port-7d6216ca3942a4cc36810834a0a6debb op=status status=200 duration=206.972235ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:37:59 FBS_OUT id=64 port=port-90438ae2325c10bde08a9183dd07d1e6 op=status status=200 duration=208.354706ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:37:59 FBS_OUT id=65 port=port-2962d9dc15dd78bdca769176a4bcc8c9 op=status status=200 duration=207.771225ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:37:59 FBS_OUT id=67 port=port-d922edb9207e9716c63491cb1a79d459 op=status status=200 duration=211.208642ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:37:59 FBS_OUT id=69 port=port-fd335a54e78d03abbba719c1f38f87e6 op=status status=200 duration=210.481497ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:37:59 FBS_OUT id=70 port=port-988ea1665784c3944d7c971e81550c8a op=status status=200 duration=211.499449ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:37:59 FBS_OUT id=62 port=port-3af10d441d5d2ff596eeebc1ec507b3f op=status status=200 duration=216.200321ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:37:59 FBS_OUT id=68 port=port-cce6a4c7bc752ea92fef01617f22ac2c op=status status=200 duration=212.969376ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:37:59 FBS_OUT id=73 port=port-47b73e694c60029331bba129a6085e6e op=status status=200 duration=210.465682ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:37:59 FBS_OUT id=72 port=port-9a1ca6bc6e07446a1dc6d044c1740668 op=status status=200 duration=212.86063ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:37:59 FBS_OUT id=71 port=port-ce522f22224e2b25ae187b941ad0171e op=status status=200 duration=238.321995ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:38:00 FBS_OUT id=44 port=port-7f17ae199a5b8a1108f6a6afdf5a1e5f op=status status=200 duration=1.133309462s outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:38:00 FBS_OUT id=46 port=port-fd5f4bccf1c778d5dfc8ec16a7e70ef8 op=status status=200 duration=1.127975375s outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:38:00 FBS_OUT id=48 port=port-a4fb2641a31c761ef263f6fd8786ebb9 op=status status=200 duration=1.127435813s outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:38:00 FBS_OUT id=50 port=port-eb2cc636d17818ff8a7a837d02eb04e9 op=status status=200 duration=1.124825435s outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:38:00 FBS_OUT id=51 port=port-ae1b3b4c58a8a0373ed363fde8442229 op=status status=200 duration=1.124999493s outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:38:00 FBS_OUT id=53 port=port-1cdbe8a1cad45696107747f0092543e9 op=status status=200 duration=1.122391358s outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:38:00 FBS_OUT id=52 port=port-3def6969574950795f4a4270238c3eb3 op=status status=200 duration=1.129883822s outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:38:00 FBS_OUT id=55 port=port-e114d280e0bf89a479876544795c934a op=status status=200 duration=1.137268908s outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:38:00 FBS_OUT id=63 port=port-2eedb02ff6410b2d872dc0e8a4759498 op=status status=200 duration=1.136597462s outcome=observed reported=off failure=none write_failed=false
 2026/12/16 16:38:42 PROCESS_HEALTH interval_ms=59998 cpu_percent=0.31 rss_bytes=28692480 heap_bytes=2333520 alloc_bytes_delta=3604296 goroutines=91 gc_cycles_delta=3 gc_cycles_total=34 gc_cpu_seconds_est_total=0.172873 archive_dropped_total=0
 2026/12/16 16:39:42 PROCESS_HEALTH interval_ms=60016 cpu_percent=0.00 rss_bytes=28692480 heap_bytes=2333520 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=34 gc_cpu_seconds_est_total=0.172873 archive_dropped_total=0
 2026/12/16 16:40:42 PROCESS_HEALTH interval_ms=59983 cpu_percent=0.01 rss_bytes=25706496 heap_bytes=2000744 alloc_bytes_delta=131680 goroutines=91 gc_cycles_delta=1 gc_cycles_total=35 gc_cpu_seconds_est_total=0.176775 archive_dropped_total=0
-2026/12/16 16:41:05 FBS_IN id=74 tool="TOOL-505" port=28910 op=off method=GET remote=192.0.2.233:41572
-2026/12/16 16:41:06 FBS_OUT id=74 port=28910 op=off status=200 duration=1.101904996s outcome=acknowledged reported=off failure=none write_failed=false
+2026/12/16 16:41:05 FBS_IN id=74 tool="TOOL-858bac69d185df77f1acab142dd5fef8" port=port-7f17ae199a5b8a1108f6a6afdf5a1e5f op=off method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-a2df28fa786fce3ba6e7d8657d7f5db7
+2026/12/16 16:41:06 FBS_OUT id=74 port=port-7f17ae199a5b8a1108f6a6afdf5a1e5f op=off status=200 duration=1.101904996s outcome=acknowledged reported=off failure=none write_failed=false
 2026/12/16 16:41:42 PROCESS_HEALTH interval_ms=60000 cpu_percent=0.01 rss_bytes=25706496 heap_bytes=2018920 alloc_bytes_delta=18176 goroutines=91 gc_cycles_delta=0 gc_cycles_total=35 gc_cpu_seconds_est_total=0.176775 archive_dropped_total=0
 2026/12/16 16:42:42 PROCESS_HEALTH interval_ms=59999 cpu_percent=0.00 rss_bytes=25706496 heap_bytes=2018920 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=35 gc_cpu_seconds_est_total=0.177107 archive_dropped_total=0
 2026/12/16 16:43:42 PROCESS_HEALTH interval_ms=60041 cpu_percent=0.01 rss_bytes=25706496 heap_bytes=1710016 alloc_bytes_delta=113088 goroutines=91 gc_cycles_delta=1 gc_cycles_total=36 gc_cpu_seconds_est_total=0.180671 archive_dropped_total=0
-2026/12/16 16:43:44 FBS_IN id=75 tool="TOOL-863" port=24398 op=status method=GET remote=192.0.2.233:46893
-2026/12/16 16:43:44 FBS_IN id=76 tool="TOOL-364" port=25201 op=status method=GET remote=192.0.2.233:33422
-2026/12/16 16:43:44 FBS_OUT id=76 port=25201 op=status status=200 duration=206.608918ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:43:44 FBS_IN id=77 tool="TOOL-184" port=25298 op=status method=GET remote=192.0.2.233:44288
-2026/12/16 16:43:44 FBS_IN id=78 tool="TOOL-233" port=29992 op=status method=GET remote=192.0.2.233:60682
-2026/12/16 16:43:44 FBS_OUT id=77 port=25298 op=status status=200 duration=216.147263ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:43:44 FBS_IN id=79 tool="TOOL-661" port=27427 op=status method=GET remote=192.0.2.233:63272
-2026/12/16 16:43:44 FBS_IN id=80 tool="TOOL-279" port=28826 op=status method=GET remote=192.0.2.233:39660
-2026/12/16 16:43:44 FBS_IN id=81 tool="TOOL-750" port=25167 op=status method=GET remote=192.0.2.233:51680
-2026/12/16 16:43:44 FBS_IN id=82 tool="TOOL-023" port=21084 op=status method=GET remote=192.0.2.233:60347
-2026/12/16 16:43:44 FBS_OUT id=82 port=21084 op=status status=200 duration=2.68962ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=3ms connection_reused=false tls_resumed=false write_failed=false
-2026/12/16 16:43:44 FBS_IN id=83 tool="TOOL-915" port=27120 op=status method=GET remote=192.0.2.233:32837
-2026/12/16 16:43:44 FBS_OUT id=83 port=27120 op=status status=200 duration=2.762927ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=3ms connection_reused=false tls_resumed=false write_failed=false
-2026/12/16 16:43:44 FBS_IN id=84 tool="TOOL-380" port=26433 op=status method=GET remote=192.0.2.233:40708
-2026/12/16 16:43:44 FBS_IN id=85 tool="TOOL-804" port=25182 op=status method=GET remote=192.0.2.233:61571
-2026/12/16 16:43:44 FBS_IN id=86 tool="TOOL-195" port=21729 op=status method=GET remote=192.0.2.233:37334
-2026/12/16 16:43:44 FBS_IN id=87 tool="TOOL-917" port=27938 op=status method=GET remote=192.0.2.233:38179
-2026/12/16 16:43:44 FBS_IN id=88 tool="TOOL-796" port=20765 op=status method=GET remote=192.0.2.233:58640
-2026/12/16 16:43:44 FBS_IN id=89 tool="TOOL-500" port=25104 op=status method=GET remote=192.0.2.233:33337
-2026/12/16 16:43:44 FBS_IN id=90 tool="TOOL-684" port=29119 op=status method=GET remote=192.0.2.233:64051
-2026/12/16 16:43:44 FBS_IN id=91 tool="TOOL-787" port=28283 op=status method=GET remote=192.0.2.233:54665
-2026/12/16 16:43:44 FBS_IN id=92 tool="TOOL-043" port=22393 op=status method=GET remote=192.0.2.233:34857
-2026/12/16 16:43:44 FBS_IN id=93 tool="TOOL-013" port=29609 op=status method=GET remote=192.0.2.233:65369
-2026/12/16 16:43:44 FBS_IN id=94 tool="TOOL-320" port=20321 op=status method=GET remote=192.0.2.233:35957
-2026/12/16 16:43:44 FBS_IN id=95 tool="TOOL-875" port=20049 op=status method=GET remote=192.0.2.233:44032
-2026/12/16 16:43:44 FBS_OUT id=95 port=20049 op=status status=200 duration=2.632407ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=2ms connection_reused=false tls_resumed=false write_failed=false
-2026/12/16 16:43:44 FBS_IN id=96 tool="TOOL-776" port=25859 op=status method=GET remote=192.0.2.233:55542
-2026/12/16 16:43:44 FBS_IN id=97 tool="TOOL-095" port=22934 op=status method=GET remote=192.0.2.233:47410
-2026/12/16 16:43:44 FBS_IN id=98 tool="TOOL-130" port=27805 op=status method=GET remote=192.0.2.233:57340
-2026/12/16 16:43:44 FBS_IN id=99 tool="TOOL-720" port=21340 op=status method=GET remote=192.0.2.233:49524
-2026/12/16 16:43:44 FBS_IN id=100 tool="TOOL-484" port=22626 op=status method=GET remote=192.0.2.233:62352
-2026/12/16 16:43:44 FBS_IN id=101 tool="TOOL-505" port=28910 op=status method=GET remote=192.0.2.233:36609
-2026/12/16 16:43:44 FBS_IN id=102 tool="TOOL-557" port=21680 op=status method=GET remote=192.0.2.233:61384
-2026/12/16 16:43:44 FBS_IN id=103 tool="TOOL-864" port=26471 op=status method=GET remote=192.0.2.233:65177
-2026/12/16 16:43:44 FBS_IN id=104 tool="TOOL-756" port=20045 op=status method=GET remote=192.0.2.233:36443
-2026/12/16 16:43:44 FBS_OUT id=103 port=26471 op=status status=200 duration=2.596158ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=2ms connection_reused=false tls_resumed=false write_failed=false
-2026/12/16 16:43:44 FBS_IN id=105 tool="TOOL-536" port=24392 op=status method=GET remote=192.0.2.233:37759
-2026/12/16 16:43:44 FBS_IN id=106 tool="TOOL-234" port=25081 op=status method=GET remote=192.0.2.233:54616
-2026/12/16 16:43:44 FBS_IN id=107 tool="TOOL-487" port=26939 op=status method=GET remote=192.0.2.233:52399
-2026/12/16 16:43:44 FBS_IN id=108 tool="TOOL-651" port=23116 op=status method=GET remote=192.0.2.233:42442
-2026/12/16 16:43:44 FBS_OUT id=78 port=29992 op=status status=200 duration=204.610972ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:43:44 FBS_OUT id=80 port=28826 op=status status=200 duration=211.153949ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:43:44 FBS_OUT id=84 port=26433 op=status status=200 duration=201.100495ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:43:44 FBS_OUT id=81 port=25167 op=status status=200 duration=214.421741ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:43:44 FBS_OUT id=88 port=20765 op=status status=200 duration=204.905806ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:43:44 FBS_OUT id=89 port=25104 op=status status=200 duration=205.28242ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:43:44 FBS_OUT id=91 port=28283 op=status status=200 duration=207.707297ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:43:44 FBS_OUT id=94 port=20321 op=status status=200 duration=207.149656ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:43:44 FBS_OUT id=93 port=29609 op=status status=200 duration=207.955354ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:43:44 FBS_OUT id=90 port=29119 op=status status=200 duration=219.402384ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:43:44 FBS_OUT id=96 port=25859 op=status status=200 duration=213.437219ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:43:44 FBS_OUT id=97 port=22934 op=status status=200 duration=208.496027ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:43:44 FBS_OUT id=100 port=22626 op=status status=200 duration=207.940552ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:43:45 FBS_OUT id=87 port=27938 op=status status=200 duration=251.027243ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:43:45 FBS_OUT id=106 port=25081 op=status status=200 duration=207.838743ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:43:45 FBS_OUT id=102 port=21680 op=status status=200 duration=234.093447ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:43:45 FBS_OUT id=104 port=20045 op=status status=200 duration=226.021241ms outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:43:45 FBS_OUT id=105 port=24392 op=status status=200 duration=221.489258ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:43:45 FBS_OUT id=99 port=21340 op=status status=200 duration=302.07862ms outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:43:45 FBS_OUT id=75 port=24398 op=status status=200 duration=1.101670292s outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:43:45 FBS_OUT id=79 port=27427 op=status status=200 duration=1.101507828s outcome=observed reported=on failure=none write_failed=false
-2026/12/16 16:43:45 FBS_OUT id=86 port=21729 op=status status=200 duration=1.105278056s outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:43:45 FBS_OUT id=85 port=25182 op=status status=200 duration=1.109913735s outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:43:45 FBS_OUT id=92 port=22393 op=status status=200 duration=1.123739774s outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:43:45 FBS_OUT id=98 port=27805 op=status status=200 duration=1.120479587s outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:43:45 FBS_OUT id=107 port=26939 op=status status=200 duration=1.112480898s outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:43:45 FBS_OUT id=101 port=28910 op=status status=200 duration=1.139372119s outcome=observed reported=off failure=none write_failed=false
-2026/12/16 16:43:45 FBS_OUT id=108 port=23116 op=status status=200 duration=1.125577972s outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:43:44 FBS_IN id=75 tool="TOOL-2fbfc367a50ed67895b4e784ec6cdbe8" port=port-1cdbe8a1cad45696107747f0092543e9 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-4cfc2509c353d3350fb50a3cadbed7a8
+2026/12/16 16:43:44 FBS_IN id=76 tool="TOOL-50724a17d797b836b5b8f214c8737b49" port=port-96c78b770fa339a9ed646c4df711ef72 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-167b4e57234e454ba2539138b43aa640
+2026/12/16 16:43:44 FBS_OUT id=76 port=port-96c78b770fa339a9ed646c4df711ef72 op=status status=200 duration=206.608918ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:43:44 FBS_IN id=77 tool="TOOL-92a9b4f1d8722776ca09c080c58383c8" port=port-2464f1c9e5925c5ff3cd0f3abb4436ce op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-889a2f99d9be10adfb2527eec1926143
+2026/12/16 16:43:44 FBS_IN id=78 tool="TOOL-2666469cf56ff357e9ac42dad3b0a121" port=port-988ea1665784c3944d7c971e81550c8a op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-37bd512643158da22f1affa88f9afba3
+2026/12/16 16:43:44 FBS_OUT id=77 port=port-2464f1c9e5925c5ff3cd0f3abb4436ce op=status status=200 duration=216.147263ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:43:44 FBS_IN id=79 tool="TOOL-2cad1acdc4721878cf8ef991dfb67d4d" port=port-a4fb2641a31c761ef263f6fd8786ebb9 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-02d7b8da0edec43a9ad0f99bdeb06072
+2026/12/16 16:43:44 FBS_IN id=80 tool="TOOL-b330f876fec178d358b30e4a6de5b8e3" port=port-9a1ca6bc6e07446a1dc6d044c1740668 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-bf57efe4e3e025cf1589574f13a1d072
+2026/12/16 16:43:44 FBS_IN id=81 tool="TOOL-26a34349209807e9f597d8d98dfb08cc" port=port-2552059a680c87bc6995e00c23a48f46 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-b974a1aa7ed1996da15123932f5446bf
+2026/12/16 16:43:44 FBS_IN id=82 tool="TOOL-2ed635ac5e434d2d6b6ba0969b17718a" port=port-79fa98d61e0d7a61f94c6394a9f4178c op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-a89be6412b02c67740c9aceec60b6e82
+2026/12/16 16:43:44 FBS_OUT id=82 port=port-79fa98d61e0d7a61f94c6394a9f4178c op=status status=200 duration=2.68962ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=3ms connection_reused=false tls_resumed=false write_failed=false
+2026/12/16 16:43:44 FBS_IN id=83 tool="TOOL-325e219686a1e024487c7a378a3b833b" port=port-8369d2137b85279682fe775b14d795f8 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-3b7bc88919aa6f49f2d0ca96a6b3313f
+2026/12/16 16:43:44 FBS_OUT id=83 port=port-8369d2137b85279682fe775b14d795f8 op=status status=200 duration=2.762927ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=3ms connection_reused=false tls_resumed=false write_failed=false
+2026/12/16 16:43:44 FBS_IN id=84 tool="TOOL-03daaeb241e73d0fc523ba43968bb884" port=port-d922edb9207e9716c63491cb1a79d459 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-1b741013f9a4581320ba6ac73c93f255
+2026/12/16 16:43:44 FBS_IN id=85 tool="TOOL-34cf16656475a13f7dc2f4255c861691" port=port-2eedb02ff6410b2d872dc0e8a4759498 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-1eade38e2204a562ba713506edd18ed7
+2026/12/16 16:43:44 FBS_IN id=86 tool="TOOL-bc7698ec5b1aed70aa3daf01463572de" port=port-3def6969574950795f4a4270238c3eb3 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-a941326b2fedc23f5e879642e775574d
+2026/12/16 16:43:44 FBS_IN id=87 tool="TOOL-dfeb5efd490cd598d96cdc178b2ce96f" port=port-ce522f22224e2b25ae187b941ad0171e op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-c3647674dde081d29cc65dc261417d8a
+2026/12/16 16:43:44 FBS_IN id=88 tool="TOOL-60aeddfa937d8dabc9bd703fc1f7ac30" port=port-082efcdecb47d8b98684e6a43a23bf64 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-c83d76678f67de931069b19b80475c23
+2026/12/16 16:43:44 FBS_IN id=89 tool="TOOL-58982ef8245fbf1b07676ba993d6d203" port=port-cfb013c6371afbdc721e3326fd4597ba op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-8b1b3a330cb4480191c4e5dc0349568c
+2026/12/16 16:43:44 FBS_IN id=90 tool="TOOL-cc57a9549108a8ee322c3a3af541c025" port=port-c404e33f478d8e5166721a0cc2de1ee1 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-78457f96f8bd89e351ae3819787159cf
+2026/12/16 16:43:44 FBS_IN id=91 tool="TOOL-082de268e6aea2a641257b5942a92b80" port=port-47b73e694c60029331bba129a6085e6e op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-81ae21d8d7d86a5fbc7d6f064ecababc
+2026/12/16 16:43:44 FBS_IN id=92 tool="TOOL-ed6f13b44ad7eb8f218d38d50fceb4a0" port=port-ae1b3b4c58a8a0373ed363fde8442229 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-3d1b7954f604eb4040b215471fdb1ed3
+2026/12/16 16:43:44 FBS_IN id=93 tool="TOOL-b85874c4ddaf511570574d108edb0b91" port=port-cce6a4c7bc752ea92fef01617f22ac2c op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-f1cf1ccc2d71de9a59c72d3451949b15
+2026/12/16 16:43:44 FBS_IN id=94 tool="TOOL-579160a138a8a31eb8efe7ebc1cfd12d" port=port-90438ae2325c10bde08a9183dd07d1e6 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-125cb11a2e22d447d39914bf65b882ba
+2026/12/16 16:43:44 FBS_IN id=95 tool="TOOL-aa503b8d7cc8a47bb31c286c446c2b23" port=port-c170dc09db9bf5154c2a166e6782a0eb op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-01280451c7ad9b85a8aceb77971f40e1
+2026/12/16 16:43:44 FBS_OUT id=95 port=port-c170dc09db9bf5154c2a166e6782a0eb op=status status=200 duration=2.632407ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=2ms connection_reused=false tls_resumed=false write_failed=false
+2026/12/16 16:43:44 FBS_IN id=96 tool="TOOL-2f9b6221733c97eb000c1981e2a3af88" port=port-2d95ffae690490cb4a128289befbe06d op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-a0ce0aaa203a1a264d686b3cc61ed1f7
+2026/12/16 16:43:44 FBS_IN id=97 tool="TOOL-dbcf9a8d718132f701c4c77888219e15" port=port-7d6216ca3942a4cc36810834a0a6debb op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-36760ad05167595ab2976e132407f5a7
+2026/12/16 16:43:44 FBS_IN id=98 tool="TOOL-9c7f41b196526f77d2f35cab56d8c7c9" port=port-fd5f4bccf1c778d5dfc8ec16a7e70ef8 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-d57673f9301099d44a0a807de972f925
+2026/12/16 16:43:44 FBS_IN id=99 tool="TOOL-25648d126106b8296e741dd606ad5358" port=port-21108f63547ba8a557fcfd9042b01e23 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-6de324f6ae851137398aeda26d1dc72e
+2026/12/16 16:43:44 FBS_IN id=100 tool="TOOL-02ec517b3536dabbd609fa4325c26c13" port=port-2962d9dc15dd78bdca769176a4bcc8c9 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-859e35358542db35914dee539d4f6c01
+2026/12/16 16:43:44 FBS_IN id=101 tool="TOOL-858bac69d185df77f1acab142dd5fef8" port=port-7f17ae199a5b8a1108f6a6afdf5a1e5f op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-2a56c543db60e8886c6404496e524ffb
+2026/12/16 16:43:44 FBS_IN id=102 tool="TOOL-f4adf043867bbe9bd27080c6151b8bd0" port=port-3af10d441d5d2ff596eeebc1ec507b3f op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-4273a20f8113b166887c5473e5b1569d
+2026/12/16 16:43:44 FBS_IN id=103 tool="TOOL-324b4b846d4cce3e9cfc32b56740ed93" port=port-c90f4c028176509a0af375b23d724065 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-3ecf1a3b4774480beeb21d14f3b2fecb
+2026/12/16 16:43:44 FBS_IN id=104 tool="TOOL-54bed91f481cc863a23476dfcdce87f7" port=port-3270769a33c2018ba17601e153c2da5e op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-b84bfc59edb1d2bd6a048c991ad61120
+2026/12/16 16:43:44 FBS_OUT id=103 port=port-c90f4c028176509a0af375b23d724065 op=status status=200 duration=2.596158ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=2ms connection_reused=false tls_resumed=false write_failed=false
+2026/12/16 16:43:44 FBS_IN id=105 tool="TOOL-3c0205a908843e860cb09433d2ded4ed" port=port-8b542ae5cd02ed229bc6e2122031f39e op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-622fcdaa85127321fc2dd66cc80f16b6
+2026/12/16 16:43:44 FBS_IN id=106 tool="TOOL-27a45b9526e2063ef3401d2feb55c411" port=port-fd335a54e78d03abbba719c1f38f87e6 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-6765b0662a5deb40e9759acf48bdd34c
+2026/12/16 16:43:44 FBS_IN id=107 tool="TOOL-120fc44e47b183570abdcc18e5545cb9" port=port-eb2cc636d17818ff8a7a837d02eb04e9 op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-63d0b556b0b2eb9838362e7b939fc90b
+2026/12/16 16:43:44 FBS_IN id=108 tool="TOOL-b23cf41acee0a74f7e60eb8625223c23" port=port-e114d280e0bf89a479876544795c934a op=status method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-c3640e6bfe8348159d3587fd96c7ab07
+2026/12/16 16:43:44 FBS_OUT id=78 port=port-988ea1665784c3944d7c971e81550c8a op=status status=200 duration=204.610972ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:43:44 FBS_OUT id=80 port=port-9a1ca6bc6e07446a1dc6d044c1740668 op=status status=200 duration=211.153949ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:43:44 FBS_OUT id=84 port=port-d922edb9207e9716c63491cb1a79d459 op=status status=200 duration=201.100495ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:43:44 FBS_OUT id=81 port=port-2552059a680c87bc6995e00c23a48f46 op=status status=200 duration=214.421741ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:43:44 FBS_OUT id=88 port=port-082efcdecb47d8b98684e6a43a23bf64 op=status status=200 duration=204.905806ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:43:44 FBS_OUT id=89 port=port-cfb013c6371afbdc721e3326fd4597ba op=status status=200 duration=205.28242ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:43:44 FBS_OUT id=91 port=port-47b73e694c60029331bba129a6085e6e op=status status=200 duration=207.707297ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:43:44 FBS_OUT id=94 port=port-90438ae2325c10bde08a9183dd07d1e6 op=status status=200 duration=207.149656ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:43:44 FBS_OUT id=93 port=port-cce6a4c7bc752ea92fef01617f22ac2c op=status status=200 duration=207.955354ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:43:44 FBS_OUT id=90 port=port-c404e33f478d8e5166721a0cc2de1ee1 op=status status=200 duration=219.402384ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:43:44 FBS_OUT id=96 port=port-2d95ffae690490cb4a128289befbe06d op=status status=200 duration=213.437219ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:43:44 FBS_OUT id=97 port=port-7d6216ca3942a4cc36810834a0a6debb op=status status=200 duration=208.496027ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:43:44 FBS_OUT id=100 port=port-2962d9dc15dd78bdca769176a4bcc8c9 op=status status=200 duration=207.940552ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:43:45 FBS_OUT id=87 port=port-ce522f22224e2b25ae187b941ad0171e op=status status=200 duration=251.027243ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:43:45 FBS_OUT id=106 port=port-fd335a54e78d03abbba719c1f38f87e6 op=status status=200 duration=207.838743ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:43:45 FBS_OUT id=102 port=port-3af10d441d5d2ff596eeebc1ec507b3f op=status status=200 duration=234.093447ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:43:45 FBS_OUT id=104 port=port-3270769a33c2018ba17601e153c2da5e op=status status=200 duration=226.021241ms outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:43:45 FBS_OUT id=105 port=port-8b542ae5cd02ed229bc6e2122031f39e op=status status=200 duration=221.489258ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:43:45 FBS_OUT id=99 port=port-21108f63547ba8a557fcfd9042b01e23 op=status status=200 duration=302.07862ms outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:43:45 FBS_OUT id=75 port=port-1cdbe8a1cad45696107747f0092543e9 op=status status=200 duration=1.101670292s outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:43:45 FBS_OUT id=79 port=port-a4fb2641a31c761ef263f6fd8786ebb9 op=status status=200 duration=1.101507828s outcome=observed reported=on failure=none write_failed=false
+2026/12/16 16:43:45 FBS_OUT id=86 port=port-3def6969574950795f4a4270238c3eb3 op=status status=200 duration=1.105278056s outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:43:45 FBS_OUT id=85 port=port-2eedb02ff6410b2d872dc0e8a4759498 op=status status=200 duration=1.109913735s outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:43:45 FBS_OUT id=92 port=port-ae1b3b4c58a8a0373ed363fde8442229 op=status status=200 duration=1.123739774s outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:43:45 FBS_OUT id=98 port=port-fd5f4bccf1c778d5dfc8ec16a7e70ef8 op=status status=200 duration=1.120479587s outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:43:45 FBS_OUT id=107 port=port-eb2cc636d17818ff8a7a837d02eb04e9 op=status status=200 duration=1.112480898s outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:43:45 FBS_OUT id=101 port=port-7f17ae199a5b8a1108f6a6afdf5a1e5f op=status status=200 duration=1.139372119s outcome=observed reported=off failure=none write_failed=false
+2026/12/16 16:43:45 FBS_OUT id=108 port=port-e114d280e0bf89a479876544795c934a op=status status=200 duration=1.125577972s outcome=observed reported=off failure=none write_failed=false
 2026/12/16 16:44:42 PROCESS_HEALTH interval_ms=59965 cpu_percent=0.33 rss_bytes=26488832 heap_bytes=2792424 alloc_bytes_delta=3482528 goroutines=91 gc_cycles_delta=4 gc_cycles_total=40 gc_cpu_seconds_est_total=0.215202 archive_dropped_total=0
 2026/12/16 16:45:42 PROCESS_HEALTH interval_ms=60034 cpu_percent=0.00 rss_bytes=26488832 heap_bytes=2792424 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=40 gc_cpu_seconds_est_total=0.215202 archive_dropped_total=0
 2026/12/16 16:46:42 PROCESS_HEALTH interval_ms=59959 cpu_percent=0.01 rss_bytes=24539136 heap_bytes=2049592 alloc_bytes_delta=251128 goroutines=91 gc_cycles_delta=1 gc_cycles_total=41 gc_cpu_seconds_est_total=0.218970 archive_dropped_total=0
@@ -310,16 +309,16 @@
 2026/12/16 16:48:12 admin log export completed
 2026/12/16 16:48:42 PROCESS_HEALTH interval_ms=60000 cpu_percent=0.05 rss_bytes=26533888 heap_bytes=2157360 alloc_bytes_delta=1246808 goroutines=92 gc_cycles_delta=1 gc_cycles_total=46 gc_cpu_seconds_est_total=0.260458 archive_dropped_total=0
 2026/12/16 16:49:42 PROCESS_HEALTH interval_ms=59999 cpu_percent=0.02 rss_bytes=26533888 heap_bytes=2657552 alloc_bytes_delta=500192 goroutines=92 gc_cycles_delta=0 gc_cycles_total=46 gc_cpu_seconds_est_total=0.260458 archive_dropped_total=0
-2026/12/16 16:50:23 FBS_IN id=109 tool="TOOL-776" port=25859 op=off method=GET remote=192.0.2.233:52440
-2026/12/16 16:50:23 FBS_OUT id=109 port=25859 op=off status=200 duration=214.95563ms outcome=acknowledged reported=off failure=none write_failed=false
-2026/12/16 16:50:24 FBS_IN id=110 tool="TOOL-536" port=24392 op=off method=GET remote=192.0.2.233:49555
-2026/12/16 16:50:25 FBS_OUT id=110 port=24392 op=off status=200 duration=211.222337ms outcome=acknowledged reported=off failure=none write_failed=false
+2026/12/16 16:50:23 FBS_IN id=109 tool="TOOL-2f9b6221733c97eb000c1981e2a3af88" port=port-2d95ffae690490cb4a128289befbe06d op=off method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-6178ac07917a5993d383b5fa65844149
+2026/12/16 16:50:23 FBS_OUT id=109 port=port-2d95ffae690490cb4a128289befbe06d op=off status=200 duration=214.95563ms outcome=acknowledged reported=off failure=none write_failed=false
+2026/12/16 16:50:24 FBS_IN id=110 tool="TOOL-3c0205a908843e860cb09433d2ded4ed" port=port-8b542ae5cd02ed229bc6e2122031f39e op=off method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-b659d80a2976409a86c9e695e359419a
+2026/12/16 16:50:25 FBS_OUT id=110 port=port-8b542ae5cd02ed229bc6e2122031f39e op=off status=200 duration=211.222337ms outcome=acknowledged reported=off failure=none write_failed=false
 2026/12/16 16:50:42 PROCESS_HEALTH interval_ms=60000 cpu_percent=0.35 rss_bytes=27168768 heap_bytes=1968608 alloc_bytes_delta=4191264 goroutines=123 gc_cycles_delta=5 gc_cycles_total=51 gc_cpu_seconds_est_total=0.300890 archive_dropped_total=0
 2026/12/16 16:51:42 PROCESS_HEALTH interval_ms=59999 cpu_percent=0.05 rss_bytes=27426816 heap_bytes=2355992 alloc_bytes_delta=1241728 goroutines=91 gc_cycles_delta=1 gc_cycles_total=52 gc_cpu_seconds_est_total=0.307034 archive_dropped_total=0
 2026/12/16 16:52:42 PROCESS_HEALTH interval_ms=60023 cpu_percent=0.00 rss_bytes=27426816 heap_bytes=2355992 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=52 gc_cpu_seconds_est_total=0.307034 archive_dropped_total=0
 2026/12/16 16:53:42 PROCESS_HEALTH interval_ms=59975 cpu_percent=0.01 rss_bytes=27443200 heap_bytes=1896848 alloc_bytes_delta=406472 goroutines=91 gc_cycles_delta=1 gc_cycles_total=53 gc_cpu_seconds_est_total=0.310788 archive_dropped_total=0
-2026/12/16 16:53:50 FBS_IN id=111 tool="TOOL-776" port=25859 op=on method=GET remote=192.0.2.233:42395
-2026/12/16 16:53:50 FBS_OUT id=111 port=25859 op=on status=200 duration=422.082415ms outcome=acknowledged reported=on failure=none write_failed=false
+2026/12/16 16:53:50 FBS_IN id=111 tool="TOOL-2f9b6221733c97eb000c1981e2a3af88" port=port-2d95ffae690490cb4a128289befbe06d op=on method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-45571ba7ec715b405de62f128da756dd
+2026/12/16 16:53:50 FBS_OUT id=111 port=port-2d95ffae690490cb4a128289befbe06d op=on status=200 duration=422.082415ms outcome=acknowledged reported=on failure=none write_failed=false
 2026/12/16 16:54:42 PROCESS_HEALTH interval_ms=60033 cpu_percent=0.02 rss_bytes=26562560 heap_bytes=1929840 alloc_bytes_delta=32992 goroutines=91 gc_cycles_delta=0 gc_cycles_total=53 gc_cpu_seconds_est_total=0.310788 archive_dropped_total=0
 2026/12/16 16:55:42 PROCESS_HEALTH interval_ms=59969 cpu_percent=0.01 rss_bytes=26353664 heap_bytes=1758712 alloc_bytes_delta=215064 goroutines=91 gc_cycles_delta=1 gc_cycles_total=54 gc_cpu_seconds_est_total=0.314502 archive_dropped_total=0
 2026/12/16 16:56:42 PROCESS_HEALTH interval_ms=60039 cpu_percent=0.00 rss_bytes=26353664 heap_bytes=1758712 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=54 gc_cpu_seconds_est_total=0.314502 archive_dropped_total=0
@@ -329,16 +328,16 @@
 2026/12/16 17:00:42 PROCESS_HEALTH interval_ms=60029 cpu_percent=0.01 rss_bytes=25829376 heap_bytes=1732352 alloc_bytes_delta=7888 goroutines=91 gc_cycles_delta=1 gc_cycles_total=56 gc_cpu_seconds_est_total=0.322994 archive_dropped_total=0
 2026/12/16 17:01:42 PROCESS_HEALTH interval_ms=59980 cpu_percent=0.00 rss_bytes=25829376 heap_bytes=1732352 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=56 gc_cpu_seconds_est_total=0.323530 archive_dropped_total=0
 2026/12/16 17:02:42 PROCESS_HEALTH interval_ms=60019 cpu_percent=0.01 rss_bytes=25735168 heap_bytes=1732048 alloc_bytes_delta=7872 goroutines=91 gc_cycles_delta=1 gc_cycles_total=57 gc_cpu_seconds_est_total=0.326995 archive_dropped_total=0
-2026/12/16 17:02:43 FBS_IN id=112 tool="TOOL-776" port=25859 op=off method=GET remote=192.0.2.233:34413
-2026/12/16 17:02:43 FBS_OUT id=112 port=25859 op=off status=200 duration=207.446817ms outcome=acknowledged reported=off failure=none write_failed=false
-2026/12/16 17:03:03 FBS_IN id=113 tool="TOOL-684" port=29119 op=off method=GET remote=192.0.2.233:48497
-2026/12/16 17:03:03 FBS_OUT id=113 port=29119 op=off status=200 duration=388.6735ms outcome=acknowledged reported=off failure=none write_failed=false
+2026/12/16 17:02:43 FBS_IN id=112 tool="TOOL-2f9b6221733c97eb000c1981e2a3af88" port=port-2d95ffae690490cb4a128289befbe06d op=off method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-ef03867c5f4444a0a94fbb93abe61da9
+2026/12/16 17:02:43 FBS_OUT id=112 port=port-2d95ffae690490cb4a128289befbe06d op=off status=200 duration=207.446817ms outcome=acknowledged reported=off failure=none write_failed=false
+2026/12/16 17:03:03 FBS_IN id=113 tool="TOOL-cc57a9549108a8ee322c3a3af541c025" port=port-c404e33f478d8e5166721a0cc2de1ee1 op=off method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-07b4a9121f798f6fb77eec2d1304fa7e
+2026/12/16 17:03:03 FBS_OUT id=113 port=port-c404e33f478d8e5166721a0cc2de1ee1 op=off status=200 duration=388.6735ms outcome=acknowledged reported=off failure=none write_failed=false
 2026/12/16 17:03:42 PROCESS_HEALTH interval_ms=59959 cpu_percent=0.03 rss_bytes=25735168 heap_bytes=1793168 alloc_bytes_delta=61120 goroutines=91 gc_cycles_delta=0 gc_cycles_total=57 gc_cpu_seconds_est_total=0.326995 archive_dropped_total=0
 2026/12/16 17:04:42 PROCESS_HEALTH interval_ms=59999 cpu_percent=0.01 rss_bytes=31043584 heap_bytes=1761760 alloc_bytes_delta=295472 goroutines=91 gc_cycles_delta=1 gc_cycles_total=58 gc_cpu_seconds_est_total=0.330625 archive_dropped_total=0
-2026/12/16 17:05:12 FBS_IN id=114 tool="TOOL-720" port=21340 op=off method=GET remote=192.0.2.233:41326
-2026/12/16 17:05:13 FBS_OUT id=114 port=21340 op=off status=200 duration=393.749261ms outcome=acknowledged reported=off failure=none write_failed=false
-2026/12/16 17:05:22 FBS_IN id=115 tool="TOOL-720" port=21340 op=on method=GET remote=192.0.2.233:38993
-2026/12/16 17:05:23 FBS_OUT id=115 port=21340 op=on status=200 duration=202.528838ms outcome=acknowledged reported=on failure=none write_failed=false
+2026/12/16 17:05:12 FBS_IN id=114 tool="TOOL-25648d126106b8296e741dd606ad5358" port=port-21108f63547ba8a557fcfd9042b01e23 op=off method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-d63a5f28f74ff416a50ea75da67dc868
+2026/12/16 17:05:13 FBS_OUT id=114 port=port-21108f63547ba8a557fcfd9042b01e23 op=off status=200 duration=393.749261ms outcome=acknowledged reported=off failure=none write_failed=false
+2026/12/16 17:05:22 FBS_IN id=115 tool="TOOL-25648d126106b8296e741dd606ad5358" port=port-21108f63547ba8a557fcfd9042b01e23 op=on method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-dabf7853966284178758e637babbfcf4
+2026/12/16 17:05:23 FBS_OUT id=115 port=port-21108f63547ba8a557fcfd9042b01e23 op=on status=200 duration=202.528838ms outcome=acknowledged reported=on failure=none write_failed=false
 2026/12/16 17:05:42 PROCESS_HEALTH interval_ms=60000 cpu_percent=0.03 rss_bytes=31043584 heap_bytes=1862512 alloc_bytes_delta=100752 goroutines=92 gc_cycles_delta=0 gc_cycles_total=58 gc_cpu_seconds_est_total=0.330625 archive_dropped_total=0
 2026/12/16 17:06:42 PROCESS_HEALTH interval_ms=60001 cpu_percent=0.01 rss_bytes=31043584 heap_bytes=1769336 alloc_bytes_delta=252208 goroutines=91 gc_cycles_delta=1 gc_cycles_total=59 gc_cpu_seconds_est_total=0.334537 archive_dropped_total=0
 2026/12/16 17:07:42 PROCESS_HEALTH interval_ms=60039 cpu_percent=0.00 rss_bytes=31043584 heap_bytes=1769336 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=59 gc_cpu_seconds_est_total=0.334537 archive_dropped_total=0
@@ -363,16 +362,16 @@
 2026/12/16 17:26:42 PROCESS_HEALTH interval_ms=59994 cpu_percent=0.01 rss_bytes=30785536 heap_bytes=1731688 alloc_bytes_delta=6872 goroutines=91 gc_cycles_delta=1 gc_cycles_total=68 gc_cpu_seconds_est_total=0.372097 archive_dropped_total=0
 2026/12/16 17:27:42 PROCESS_HEALTH interval_ms=60015 cpu_percent=0.00 rss_bytes=30785536 heap_bytes=1731688 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=68 gc_cpu_seconds_est_total=0.372607 archive_dropped_total=0
 2026/12/16 17:28:42 PROCESS_HEALTH interval_ms=60008 cpu_percent=0.01 rss_bytes=30785536 heap_bytes=1732688 alloc_bytes_delta=7872 goroutines=91 gc_cycles_delta=1 gc_cycles_total=69 gc_cpu_seconds_est_total=0.376213 archive_dropped_total=0
-2026/12/16 17:29:09 FBS_IN id=116 tool="TOOL-233" port=29992 op=off method=GET remote=192.0.2.233:57784
-2026/12/16 17:29:10 FBS_OUT id=116 port=29992 op=off status=200 duration=386.999331ms outcome=acknowledged reported=off failure=none write_failed=false
+2026/12/16 17:29:09 FBS_IN id=116 tool="TOOL-2666469cf56ff357e9ac42dad3b0a121" port=port-988ea1665784c3944d7c971e81550c8a op=off method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-9f117f04b6e45f05484ec07c414254d9
+2026/12/16 17:29:10 FBS_OUT id=116 port=port-988ea1665784c3944d7c971e81550c8a op=off status=200 duration=386.999331ms outcome=acknowledged reported=off failure=none write_failed=false
 2026/12/16 17:29:42 PROCESS_HEALTH interval_ms=59958 cpu_percent=0.02 rss_bytes=30785536 heap_bytes=1762576 alloc_bytes_delta=29888 goroutines=91 gc_cycles_delta=0 gc_cycles_total=69 gc_cpu_seconds_est_total=0.376213 archive_dropped_total=0
 2026/12/16 17:30:42 PROCESS_HEALTH interval_ms=59999 cpu_percent=0.01 rss_bytes=30785536 heap_bytes=1760048 alloc_bytes_delta=216992 goroutines=91 gc_cycles_delta=1 gc_cycles_total=70 gc_cpu_seconds_est_total=0.379949 archive_dropped_total=0
 2026/12/16 17:31:42 PROCESS_HEALTH interval_ms=60041 cpu_percent=0.00 rss_bytes=30785536 heap_bytes=1760048 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=70 gc_cpu_seconds_est_total=0.379949 archive_dropped_total=0
 2026/12/16 17:32:42 PROCESS_HEALTH interval_ms=59960 cpu_percent=0.01 rss_bytes=30822400 heap_bytes=1727392 alloc_bytes_delta=7368 goroutines=91 gc_cycles_delta=1 gc_cycles_total=71 gc_cpu_seconds_est_total=0.383983 archive_dropped_total=0
 2026/12/16 17:33:42 PROCESS_HEALTH interval_ms=60039 cpu_percent=0.00 rss_bytes=30822400 heap_bytes=1727392 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=71 gc_cpu_seconds_est_total=0.383983 archive_dropped_total=0
 2026/12/16 17:34:42 PROCESS_HEALTH interval_ms=59960 cpu_percent=0.00 rss_bytes=30822400 heap_bytes=1727392 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=71 gc_cpu_seconds_est_total=0.384270 archive_dropped_total=0
-2026/12/16 17:35:38 FBS_IN id=117 tool="TOOL-023" port=21084 op=on method=GET remote=192.0.2.233:44811
-2026/12/16 17:35:38 FBS_OUT id=117 port=21084 op=on status=200 duration=3.097784ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=3ms connection_reused=false tls_resumed=false write_failed=false
+2026/12/16 17:35:38 FBS_IN id=117 tool="TOOL-2ed635ac5e434d2d6b6ba0969b17718a" port=port-79fa98d61e0d7a61f94c6394a9f4178c op=on method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-7f7749da4e5e8291a3ad77887c21cb12
+2026/12/16 17:35:38 FBS_OUT id=117 port=port-79fa98d61e0d7a61f94c6394a9f4178c op=on status=200 duration=3.097784ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=3ms connection_reused=false tls_resumed=false write_failed=false
 2026/12/16 17:35:42 PROCESS_HEALTH interval_ms=59998 cpu_percent=0.01 rss_bytes=30818304 heap_bytes=1739792 alloc_bytes_delta=21040 goroutines=91 gc_cycles_delta=1 gc_cycles_total=72 gc_cpu_seconds_est_total=0.388509 archive_dropped_total=0
 2026/12/16 17:36:42 PROCESS_HEALTH interval_ms=60006 cpu_percent=0.00 rss_bytes=30818304 heap_bytes=1739792 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=72 gc_cpu_seconds_est_total=0.388818 archive_dropped_total=0
 2026/12/16 17:37:42 PROCESS_HEALTH interval_ms=60034 cpu_percent=0.01 rss_bytes=30818304 heap_bytes=1750136 alloc_bytes_delta=38912 goroutines=91 gc_cycles_delta=1 gc_cycles_total=73 gc_cpu_seconds_est_total=0.392499 archive_dropped_total=0
@@ -381,33 +380,32 @@
 2026/12/16 17:40:42 PROCESS_HEALTH interval_ms=59980 cpu_percent=0.00 rss_bytes=31260672 heap_bytes=1732368 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=74 gc_cpu_seconds_est_total=0.397302 archive_dropped_total=0
 2026/12/16 17:41:42 PROCESS_HEALTH interval_ms=60019 cpu_percent=0.01 rss_bytes=31260672 heap_bytes=1733704 alloc_bytes_delta=7872 goroutines=91 gc_cycles_delta=1 gc_cycles_total=75 gc_cpu_seconds_est_total=0.400895 archive_dropped_total=0
 2026/12/16 17:42:42 PROCESS_HEALTH interval_ms=59990 cpu_percent=0.00 rss_bytes=31260672 heap_bytes=1733704 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=75 gc_cpu_seconds_est_total=0.401404 archive_dropped_total=0
-2026/12/16 17:43:09 FBS_IN id=118 tool="TOOL-233" port=29992 op=on method=GET remote=192.0.2.233:50865
-2026/12/16 17:43:09 FBS_OUT id=118 port=29992 op=on status=200 duration=200.511799ms outcome=acknowledged reported=on failure=none write_failed=false
+2026/12/16 17:43:09 FBS_IN id=118 tool="TOOL-2666469cf56ff357e9ac42dad3b0a121" port=port-988ea1665784c3944d7c971e81550c8a op=on method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-d1618e88591565947f8fe88931317ec8
+2026/12/16 17:43:09 FBS_OUT id=118 port=port-988ea1665784c3944d7c971e81550c8a op=on status=200 duration=200.511799ms outcome=acknowledged reported=on failure=none write_failed=false
 2026/12/16 17:43:42 PROCESS_HEALTH interval_ms=59967 cpu_percent=0.02 rss_bytes=31260672 heap_bytes=1746800 alloc_bytes_delta=22464 goroutines=91 gc_cycles_delta=1 gc_cycles_total=76 gc_cpu_seconds_est_total=0.404787 archive_dropped_total=0
 2026/12/16 17:44:42 PROCESS_HEALTH interval_ms=60041 cpu_percent=0.00 rss_bytes=31260672 heap_bytes=1746800 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=76 gc_cpu_seconds_est_total=0.404787 archive_dropped_total=0
 2026/12/16 17:45:42 PROCESS_HEALTH interval_ms=59958 cpu_percent=0.01 rss_bytes=31260672 heap_bytes=1747936 alloc_bytes_delta=120176 goroutines=91 gc_cycles_delta=1 gc_cycles_total=77 gc_cpu_seconds_est_total=0.408408 archive_dropped_total=0
 2026/12/16 17:46:42 PROCESS_HEALTH interval_ms=60041 cpu_percent=0.00 rss_bytes=31260672 heap_bytes=1747936 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=77 gc_cpu_seconds_est_total=0.408408 archive_dropped_total=0
 2026/12/16 17:47:42 PROCESS_HEALTH interval_ms=59960 cpu_percent=0.01 rss_bytes=31260672 heap_bytes=1727656 alloc_bytes_delta=8920 goroutines=91 gc_cycles_delta=1 gc_cycles_total=78 gc_cpu_seconds_est_total=0.412114 archive_dropped_total=0
 2026/12/16 17:48:42 PROCESS_HEALTH interval_ms=60039 cpu_percent=0.00 rss_bytes=31260672 heap_bytes=1727656 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=78 gc_cpu_seconds_est_total=0.412114 archive_dropped_total=0
-2026/12/16 17:49:01 FBS_IN id=119 tool="TOOL-505" port=28910 op=on method=GET remote=192.0.2.233:44631
-2026/12/16 17:49:03 FBS_OUT id=119 port=28910 op=on status=200 duration=2.204545906s outcome=acknowledged reported=on failure=none write_failed=false
+2026/12/16 17:49:01 FBS_IN id=119 tool="TOOL-858bac69d185df77f1acab142dd5fef8" port=port-7f17ae199a5b8a1108f6a6afdf5a1e5f op=on method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-1888b1bd3ab6e565e4a879cd2d48706e
+2026/12/16 17:49:03 FBS_OUT id=119 port=port-7f17ae199a5b8a1108f6a6afdf5a1e5f op=on status=200 duration=2.204545906s outcome=acknowledged reported=on failure=none write_failed=false
 2026/12/16 17:49:42 PROCESS_HEALTH interval_ms=59958 cpu_percent=0.02 rss_bytes=31260672 heap_bytes=1773368 alloc_bytes_delta=45712 goroutines=91 gc_cycles_delta=0 gc_cycles_total=78 gc_cpu_seconds_est_total=0.412114 archive_dropped_total=0
 2026/12/16 17:50:42 PROCESS_HEALTH interval_ms=60041 cpu_percent=0.01 rss_bytes=31260672 heap_bytes=1762160 alloc_bytes_delta=206424 goroutines=91 gc_cycles_delta=1 gc_cycles_total=79 gc_cpu_seconds_est_total=0.416546 archive_dropped_total=0
 2026/12/16 17:51:42 PROCESS_HEALTH interval_ms=59971 cpu_percent=0.00 rss_bytes=31260672 heap_bytes=1762160 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=79 gc_cpu_seconds_est_total=0.416853 archive_dropped_total=0
 2026/12/16 17:52:42 PROCESS_HEALTH interval_ms=60029 cpu_percent=0.01 rss_bytes=31260672 heap_bytes=1733480 alloc_bytes_delta=8920 goroutines=91 gc_cycles_delta=1 gc_cycles_total=80 gc_cpu_seconds_est_total=0.420642 archive_dropped_total=0
 2026/12/16 17:53:42 PROCESS_HEALTH interval_ms=59981 cpu_percent=0.00 rss_bytes=31260672 heap_bytes=1733480 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=80 gc_cpu_seconds_est_total=0.420927 archive_dropped_total=0
 2026/12/16 17:54:42 PROCESS_HEALTH interval_ms=59978 cpu_percent=0.01 rss_bytes=31195136 heap_bytes=1733224 alloc_bytes_delta=8888 goroutines=91 gc_cycles_delta=1 gc_cycles_total=81 gc_cpu_seconds_est_total=0.424655 archive_dropped_total=0
-2026/12/16 17:54:56 FBS_IN id=120 tool="TOOL-505" port=28910 op=off method=GET remote=192.0.2.233:50891
-2026/12/16 17:54:57 FBS_OUT id=120 port=28910 op=off status=200 duration=1.117677395s outcome=acknowledged reported=off failure=none write_failed=false
+2026/12/16 17:54:56 FBS_IN id=120 tool="TOOL-858bac69d185df77f1acab142dd5fef8" port=port-7f17ae199a5b8a1108f6a6afdf5a1e5f op=off method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-1918d456ba947e20092c22e6454c0e5e
+2026/12/16 17:54:57 FBS_OUT id=120 port=port-7f17ae199a5b8a1108f6a6afdf5a1e5f op=off status=200 duration=1.117677395s outcome=acknowledged reported=off failure=none write_failed=false
 2026/12/16 17:55:42 PROCESS_HEALTH interval_ms=59999 cpu_percent=0.01 rss_bytes=31195136 heap_bytes=1749112 alloc_bytes_delta=15888 goroutines=91 gc_cycles_delta=0 gc_cycles_total=81 gc_cpu_seconds_est_total=0.424655 archive_dropped_total=0
 2026/12/16 17:56:42 PROCESS_HEALTH interval_ms=59999 cpu_percent=0.01 rss_bytes=31195136 heap_bytes=1748960 alloc_bytes_delta=120272 goroutines=91 gc_cycles_delta=1 gc_cycles_total=82 gc_cpu_seconds_est_total=0.428411 archive_dropped_total=0
-2026/12/16 17:57:34 FBS_IN id=121 tool="TOOL-484" port=22626 op=off method=GET remote=192.0.2.233:58076
-2026/12/16 17:57:35 FBS_OUT id=121 port=22626 op=off status=200 duration=389.55992ms outcome=acknowledged reported=off failure=none write_failed=false
+2026/12/16 17:57:34 FBS_IN id=121 tool="TOOL-02ec517b3536dabbd609fa4325c26c13" port=port-2962d9dc15dd78bdca769176a4bcc8c9 op=off method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-dc40ba783a929fe219da35ad7fd24769
+2026/12/16 17:57:35 FBS_OUT id=121 port=port-2962d9dc15dd78bdca769176a4bcc8c9 op=off status=200 duration=389.55992ms outcome=acknowledged reported=off failure=none write_failed=false
 2026/12/16 17:57:42 PROCESS_HEALTH interval_ms=60000 cpu_percent=0.02 rss_bytes=31195136 heap_bytes=1781232 alloc_bytes_delta=32272 goroutines=92 gc_cycles_delta=0 gc_cycles_total=82 gc_cpu_seconds_est_total=0.428411 archive_dropped_total=0
 2026/12/16 17:58:42 PROCESS_HEALTH interval_ms=60001 cpu_percent=0.01 rss_bytes=31195136 heap_bytes=1759920 alloc_bytes_delta=212296 goroutines=91 gc_cycles_delta=1 gc_cycles_total=83 gc_cpu_seconds_est_total=0.432122 archive_dropped_total=0
 2026/12/16 17:59:42 PROCESS_HEALTH interval_ms=60039 cpu_percent=0.00 rss_bytes=31195136 heap_bytes=1759920 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=83 gc_cpu_seconds_est_total=0.432122 archive_dropped_total=0
-
-# --- archive-002.log ---
+# --- archive-317384e4f5e06e8c70cd1da290cbbcfc started_utc=20261217T000042.047147091Z ---
 2026/12/16 18:00:42 PROCESS_HEALTH interval_ms=59960 cpu_percent=0.00 rss_bytes=31195136 heap_bytes=1759920 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=83 gc_cpu_seconds_est_total=0.432428 archive_dropped_total=0
 2026/12/16 18:01:42 PROCESS_HEALTH interval_ms=60039 cpu_percent=0.01 rss_bytes=31162368 heap_bytes=1733680 alloc_bytes_delta=14944 goroutines=91 gc_cycles_delta=1 gc_cycles_total=84 gc_cpu_seconds_est_total=0.436750 archive_dropped_total=0
 2026/12/16 18:02:42 PROCESS_HEALTH interval_ms=59970 cpu_percent=0.00 rss_bytes=31162368 heap_bytes=1733680 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=84 gc_cpu_seconds_est_total=0.436750 archive_dropped_total=0
@@ -425,8 +423,8 @@
 2026/12/16 18:14:42 PROCESS_HEALTH interval_ms=60015 cpu_percent=0.01 rss_bytes=31207424 heap_bytes=1732496 alloc_bytes_delta=13472 goroutines=91 gc_cycles_delta=1 gc_cycles_total=90 gc_cpu_seconds_est_total=0.461231 archive_dropped_total=0
 2026/12/16 18:15:42 PROCESS_HEALTH interval_ms=59994 cpu_percent=0.00 rss_bytes=31207424 heap_bytes=1732496 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=90 gc_cpu_seconds_est_total=0.461538 archive_dropped_total=0
 2026/12/16 18:16:42 PROCESS_HEALTH interval_ms=60029 cpu_percent=0.01 rss_bytes=31207424 heap_bytes=1733464 alloc_bytes_delta=9384 goroutines=91 gc_cycles_delta=1 gc_cycles_total=91 gc_cpu_seconds_est_total=0.464928 archive_dropped_total=0
-2026/12/16 18:16:50 FBS_IN id=122 tool="TOOL-720" port=21340 op=off method=GET remote=192.0.2.233:46020
-2026/12/16 18:16:51 FBS_OUT id=122 port=21340 op=off status=200 duration=385.678538ms outcome=acknowledged reported=off failure=none write_failed=false
+2026/12/16 18:16:50 FBS_IN id=122 tool="TOOL-25648d126106b8296e741dd606ad5358" port=port-21108f63547ba8a557fcfd9042b01e23 op=off method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-a7bbd240536e96af100fc1abab1d3833
+2026/12/16 18:16:51 FBS_OUT id=122 port=port-21108f63547ba8a557fcfd9042b01e23 op=off status=200 duration=385.678538ms outcome=acknowledged reported=off failure=none write_failed=false
 2026/12/16 18:17:42 PROCESS_HEALTH interval_ms=59975 cpu_percent=0.02 rss_bytes=31207424 heap_bytes=1762136 alloc_bytes_delta=28672 goroutines=91 gc_cycles_delta=0 gc_cycles_total=91 gc_cpu_seconds_est_total=0.465235 archive_dropped_total=0
 2026/12/16 18:18:42 PROCESS_HEALTH interval_ms=60024 cpu_percent=0.01 rss_bytes=31207424 heap_bytes=1764968 alloc_bytes_delta=220648 goroutines=91 gc_cycles_delta=1 gc_cycles_total=92 gc_cpu_seconds_est_total=0.469114 archive_dropped_total=0
 2026/12/16 18:19:42 PROCESS_HEALTH interval_ms=59981 cpu_percent=0.00 rss_bytes=31207424 heap_bytes=1764968 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=92 gc_cpu_seconds_est_total=0.469399 archive_dropped_total=0
@@ -462,8 +460,8 @@
 2026/12/16 18:49:42 PROCESS_HEALTH interval_ms=60039 cpu_percent=0.00 rss_bytes=31227904 heap_bytes=1727880 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=106 gc_cpu_seconds_est_total=0.524431 archive_dropped_total=0
 2026/12/16 18:50:42 PROCESS_HEALTH interval_ms=59960 cpu_percent=0.00 rss_bytes=31227904 heap_bytes=1727880 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=106 gc_cpu_seconds_est_total=0.524739 archive_dropped_total=0
 2026/12/16 18:51:42 PROCESS_HEALTH interval_ms=60039 cpu_percent=0.01 rss_bytes=31227904 heap_bytes=1732480 alloc_bytes_delta=12968 goroutines=91 gc_cycles_delta=1 gc_cycles_total=107 gc_cpu_seconds_est_total=0.528332 archive_dropped_total=0
-2026/12/16 18:52:17 FBS_IN id=123 tool="TOOL-023" port=21084 op=off method=GET remote=192.0.2.233:47649
-2026/12/16 18:52:17 FBS_OUT id=123 port=21084 op=off status=200 duration=2.643276ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=3ms connection_reused=false tls_resumed=false write_failed=false
+2026/12/16 18:52:17 FBS_IN id=123 tool="TOOL-2ed635ac5e434d2d6b6ba0969b17718a" port=port-79fa98d61e0d7a61f94c6394a9f4178c op=off method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-e4293c328733caea96a67df647dd4058
+2026/12/16 18:52:17 FBS_OUT id=123 port=port-79fa98d61e0d7a61f94c6394a9f4178c op=off status=200 duration=2.643276ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=3ms connection_reused=false tls_resumed=false write_failed=false
 2026/12/16 18:52:42 PROCESS_HEALTH interval_ms=59963 cpu_percent=0.00 rss_bytes=31227904 heap_bytes=1736576 alloc_bytes_delta=4096 goroutines=91 gc_cycles_delta=0 gc_cycles_total=107 gc_cpu_seconds_est_total=0.528332 archive_dropped_total=0
 2026/12/16 18:53:42 PROCESS_HEALTH interval_ms=59994 cpu_percent=0.01 rss_bytes=31227904 heap_bytes=1745312 alloc_bytes_delta=38584 goroutines=91 gc_cycles_delta=1 gc_cycles_total=108 gc_cpu_seconds_est_total=0.531916 archive_dropped_total=0
 2026/12/16 18:54:42 PROCESS_HEALTH interval_ms=60041 cpu_percent=0.00 rss_bytes=31227904 heap_bytes=1745312 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=108 gc_cpu_seconds_est_total=0.531916 archive_dropped_total=0
@@ -540,10 +538,10 @@
 2026/12/16 20:05:42 PROCESS_HEALTH interval_ms=59971 cpu_percent=0.00 rss_bytes=31162368 heap_bytes=1732480 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=140 gc_cpu_seconds_est_total=0.658665 archive_dropped_total=0
 2026/12/16 20:06:42 PROCESS_HEALTH interval_ms=60028 cpu_percent=0.01 rss_bytes=31162368 heap_bytes=1732224 alloc_bytes_delta=7904 goroutines=91 gc_cycles_delta=1 gc_cycles_total=141 gc_cpu_seconds_est_total=0.662909 archive_dropped_total=0
 2026/12/16 20:07:42 PROCESS_HEALTH interval_ms=59981 cpu_percent=0.00 rss_bytes=31162368 heap_bytes=1732224 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=141 gc_cpu_seconds_est_total=0.663186 archive_dropped_total=0
-2026/12/16 20:08:35 FBS_IN id=124 tool="TOOL-536" port=24392 op=on method=GET remote=192.0.2.233:47512
-2026/12/16 20:08:35 FBS_OUT id=124 port=24392 op=on status=200 duration=406.538615ms outcome=acknowledged reported=on failure=none write_failed=false
-2026/12/16 20:08:39 FBS_IN id=125 tool="TOOL-776" port=25859 op=on method=GET remote=192.0.2.233:56019
-2026/12/16 20:08:39 FBS_OUT id=125 port=25859 op=on status=200 duration=392.571484ms outcome=acknowledged reported=on failure=none write_failed=false
+2026/12/16 20:08:35 FBS_IN id=124 tool="TOOL-3c0205a908843e860cb09433d2ded4ed" port=port-8b542ae5cd02ed229bc6e2122031f39e op=on method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-26939ce17c943f01c6afbabc4af8885c
+2026/12/16 20:08:35 FBS_OUT id=124 port=port-8b542ae5cd02ed229bc6e2122031f39e op=on status=200 duration=406.538615ms outcome=acknowledged reported=on failure=none write_failed=false
+2026/12/16 20:08:39 FBS_IN id=125 tool="TOOL-2f9b6221733c97eb000c1981e2a3af88" port=port-2d95ffae690490cb4a128289befbe06d op=on method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-d9a24ec73178808c73e3d33b6f39ed5a
+2026/12/16 20:08:39 FBS_OUT id=125 port=port-2d95ffae690490cb4a128289befbe06d op=on status=200 duration=392.571484ms outcome=acknowledged reported=on failure=none write_failed=false
 2026/12/16 20:08:42 PROCESS_HEALTH interval_ms=59977 cpu_percent=0.04 rss_bytes=31162368 heap_bytes=1825656 alloc_bytes_delta=101032 goroutines=93 gc_cycles_delta=1 gc_cycles_total=142 gc_cpu_seconds_est_total=0.668094 archive_dropped_total=0
 2026/12/16 20:09:42 PROCESS_HEALTH interval_ms=60013 cpu_percent=0.00 rss_bytes=31162368 heap_bytes=1831288 alloc_bytes_delta=5632 goroutines=91 gc_cycles_delta=0 gc_cycles_total=142 gc_cpu_seconds_est_total=0.668094 archive_dropped_total=0
 2026/12/16 20:10:42 PROCESS_HEALTH interval_ms=59986 cpu_percent=0.01 rss_bytes=31162368 heap_bytes=1779280 alloc_bytes_delta=373184 goroutines=91 gc_cycles_delta=1 gc_cycles_total=143 gc_cpu_seconds_est_total=0.671770 archive_dropped_total=0
@@ -552,8 +550,8 @@
 2026/12/16 20:13:42 PROCESS_HEALTH interval_ms=60039 cpu_percent=0.00 rss_bytes=30785536 heap_bytes=1727656 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=144 gc_cpu_seconds_est_total=0.675436 archive_dropped_total=0
 2026/12/16 20:14:42 PROCESS_HEALTH interval_ms=59960 cpu_percent=0.00 rss_bytes=30785536 heap_bytes=1727656 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=144 gc_cpu_seconds_est_total=0.675752 archive_dropped_total=0
 2026/12/16 20:15:42 PROCESS_HEALTH interval_ms=60038 cpu_percent=0.01 rss_bytes=30867456 heap_bytes=1732480 alloc_bytes_delta=13984 goroutines=91 gc_cycles_delta=1 gc_cycles_total=145 gc_cpu_seconds_est_total=0.679447 archive_dropped_total=0
-2026/12/16 20:16:31 FBS_IN id=126 tool="TOOL-023" port=21084 op=on method=GET remote=192.0.2.233:51770
-2026/12/16 20:16:31 FBS_OUT id=126 port=21084 op=on status=200 duration=3.258483ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=3ms connection_reused=false tls_resumed=false write_failed=false
+2026/12/16 20:16:31 FBS_IN id=126 tool="TOOL-2ed635ac5e434d2d6b6ba0969b17718a" port=port-79fa98d61e0d7a61f94c6394a9f4178c op=on method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-0a5d2771afb770fcd31e408abbdc8cbc
+2026/12/16 20:16:31 FBS_OUT id=126 port=port-79fa98d61e0d7a61f94c6394a9f4178c op=on status=200 duration=3.258483ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=3ms connection_reused=false tls_resumed=false write_failed=false
 2026/12/16 20:16:42 PROCESS_HEALTH interval_ms=59959 cpu_percent=0.00 rss_bytes=30867456 heap_bytes=1740032 alloc_bytes_delta=7552 goroutines=91 gc_cycles_delta=0 gc_cycles_total=145 gc_cpu_seconds_est_total=0.679447 archive_dropped_total=0
 2026/12/16 20:17:42 PROCESS_HEALTH interval_ms=60006 cpu_percent=0.01 rss_bytes=30867456 heap_bytes=1745560 alloc_bytes_delta=37040 goroutines=91 gc_cycles_delta=1 gc_cycles_total=146 gc_cpu_seconds_est_total=0.683249 archive_dropped_total=0
 2026/12/16 20:18:42 PROCESS_HEALTH interval_ms=59993 cpu_percent=0.00 rss_bytes=30867456 heap_bytes=1745560 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=146 gc_cpu_seconds_est_total=0.683249 archive_dropped_total=0
@@ -564,10 +562,10 @@
 2026/12/16 20:23:42 PROCESS_HEALTH interval_ms=59984 cpu_percent=0.00 rss_bytes=30822400 heap_bytes=1727880 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=148 gc_cpu_seconds_est_total=0.691011 archive_dropped_total=0
 2026/12/16 20:24:42 PROCESS_HEALTH interval_ms=60039 cpu_percent=0.01 rss_bytes=30822400 heap_bytes=1733480 alloc_bytes_delta=14984 goroutines=91 gc_cycles_delta=1 gc_cycles_total=149 gc_cpu_seconds_est_total=0.694513 archive_dropped_total=0
 2026/12/16 20:25:42 PROCESS_HEALTH interval_ms=59970 cpu_percent=0.00 rss_bytes=30822400 heap_bytes=1733480 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=149 gc_cpu_seconds_est_total=0.694814 archive_dropped_total=0
-2026/12/16 20:26:20 FBS_IN id=127 tool="TOOL-536" port=24392 op=off method=GET remote=192.0.2.233:58886
-2026/12/16 20:26:20 FBS_OUT id=127 port=24392 op=off status=200 duration=216.54342ms outcome=acknowledged reported=off failure=none write_failed=false
-2026/12/16 20:26:21 FBS_IN id=128 tool="TOOL-776" port=25859 op=off method=GET remote=192.0.2.233:61995
-2026/12/16 20:26:22 FBS_OUT id=128 port=25859 op=off status=200 duration=213.8648ms outcome=acknowledged reported=off failure=none write_failed=false
+2026/12/16 20:26:20 FBS_IN id=127 tool="TOOL-3c0205a908843e860cb09433d2ded4ed" port=port-8b542ae5cd02ed229bc6e2122031f39e op=off method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-a1321e240b4257cf0be554ac30ac8f56
+2026/12/16 20:26:20 FBS_OUT id=127 port=port-8b542ae5cd02ed229bc6e2122031f39e op=off status=200 duration=216.54342ms outcome=acknowledged reported=off failure=none write_failed=false
+2026/12/16 20:26:21 FBS_IN id=128 tool="TOOL-2f9b6221733c97eb000c1981e2a3af88" port=port-2d95ffae690490cb4a128289befbe06d op=off method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-14f84582aae63fed9982c6f99dd9b031
+2026/12/16 20:26:22 FBS_OUT id=128 port=port-2d95ffae690490cb4a128289befbe06d op=off status=200 duration=213.8648ms outcome=acknowledged reported=off failure=none write_failed=false
 2026/12/16 20:26:42 PROCESS_HEALTH interval_ms=59988 cpu_percent=0.03 rss_bytes=30822400 heap_bytes=1769920 alloc_bytes_delta=45600 goroutines=93 gc_cycles_delta=1 gc_cycles_total=150 gc_cpu_seconds_est_total=0.699594 archive_dropped_total=0
 2026/12/16 20:27:42 PROCESS_HEALTH interval_ms=60021 cpu_percent=0.00 rss_bytes=30822400 heap_bytes=1769920 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=150 gc_cpu_seconds_est_total=0.699881 archive_dropped_total=0
 2026/12/16 20:28:42 PROCESS_HEALTH interval_ms=60018 cpu_percent=0.01 rss_bytes=30822400 heap_bytes=1766232 alloc_bytes_delta=221016 goroutines=91 gc_cycles_delta=1 gc_cycles_total=151 gc_cpu_seconds_est_total=0.703554 archive_dropped_total=0
@@ -593,8 +591,8 @@
 2026/12/16 20:48:42 PROCESS_HEALTH interval_ms=59999 cpu_percent=0.01 rss_bytes=30703616 heap_bytes=1728624 alloc_bytes_delta=11160 goroutines=91 gc_cycles_delta=1 gc_cycles_total=160 gc_cpu_seconds_est_total=0.743017 archive_dropped_total=0
 2026/12/16 20:49:42 PROCESS_HEALTH interval_ms=60017 cpu_percent=0.00 rss_bytes=30703616 heap_bytes=1728624 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=160 gc_cpu_seconds_est_total=0.743017 archive_dropped_total=0
 2026/12/16 20:50:42 PROCESS_HEALTH interval_ms=59984 cpu_percent=0.01 rss_bytes=30703616 heap_bytes=1727656 alloc_bytes_delta=8920 goroutines=91 gc_cycles_delta=1 gc_cycles_total=161 gc_cpu_seconds_est_total=0.746672 archive_dropped_total=0
-2026/12/16 20:50:54 FBS_IN id=129 tool="TOOL-023" port=21084 op=off method=GET remote=192.0.2.233:47791
-2026/12/16 20:50:54 FBS_OUT id=129 port=21084 op=off status=200 duration=2.807513ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=3ms connection_reused=false tls_resumed=false write_failed=false
+2026/12/16 20:50:54 FBS_IN id=129 tool="TOOL-2ed635ac5e434d2d6b6ba0969b17718a" port=port-79fa98d61e0d7a61f94c6394a9f4178c op=off method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-05ec6de5bd42db543ec5ce0a2e854f9b
+2026/12/16 20:50:54 FBS_OUT id=129 port=port-79fa98d61e0d7a61f94c6394a9f4178c op=off status=200 duration=2.807513ms outcome=fallback reported=off failure=transport phase=dns_lookup elapsed=3ms connection_reused=false tls_resumed=false write_failed=false
 2026/12/16 20:51:42 PROCESS_HEALTH interval_ms=59998 cpu_percent=0.00 rss_bytes=30703616 heap_bytes=1731752 alloc_bytes_delta=4096 goroutines=91 gc_cycles_delta=0 gc_cycles_total=161 gc_cpu_seconds_est_total=0.746672 archive_dropped_total=0
 2026/12/16 20:52:42 PROCESS_HEALTH interval_ms=60001 cpu_percent=0.00 rss_bytes=30703616 heap_bytes=1731752 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=161 gc_cpu_seconds_est_total=0.746958 archive_dropped_total=0
 2026/12/16 20:53:42 PROCESS_HEALTH interval_ms=60039 cpu_percent=0.01 rss_bytes=30703616 heap_bytes=1750624 alloc_bytes_delta=49136 goroutines=91 gc_cycles_delta=1 gc_cycles_total=162 gc_cpu_seconds_est_total=0.751892 archive_dropped_total=0
@@ -702,9 +700,9 @@
 2026/12/16 22:35:42 PROCESS_HEALTH interval_ms=59958 cpu_percent=0.00 rss_bytes=31072256 heap_bytes=1731736 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=208 gc_cpu_seconds_est_total=0.936453 archive_dropped_total=0
 2026/12/16 22:36:42 PROCESS_HEALTH interval_ms=60000 cpu_percent=0.01 rss_bytes=31072256 heap_bytes=1728848 alloc_bytes_delta=7056 goroutines=91 gc_cycles_delta=1 gc_cycles_total=209 gc_cpu_seconds_est_total=0.940551 archive_dropped_total=0
 2026/12/16 22:37:42 PROCESS_HEALTH interval_ms=60040 cpu_percent=0.00 rss_bytes=31072256 heap_bytes=1728848 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=209 gc_cpu_seconds_est_total=0.940551 archive_dropped_total=0
-2026/12/16 22:38:41 FBS_IN id=130 tool="TOOL-505" port=28910 op=on method=GET remote=192.0.2.233:35282
+2026/12/16 22:38:41 FBS_IN id=130 tool="TOOL-858bac69d185df77f1acab142dd5fef8" port=port-7f17ae199a5b8a1108f6a6afdf5a1e5f op=on method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-30fa3472b85edec8d30dcdb7ab2661bb
 2026/12/16 22:38:42 PROCESS_HEALTH interval_ms=59959 cpu_percent=0.01 rss_bytes=31072256 heap_bytes=1737552 alloc_bytes_delta=8704 goroutines=95 gc_cycles_delta=0 gc_cycles_total=209 gc_cpu_seconds_est_total=0.940820 archive_dropped_total=0
-2026/12/16 22:38:43 FBS_OUT id=130 port=28910 op=on status=200 duration=2.198624335s outcome=acknowledged reported=on failure=none write_failed=false
+2026/12/16 22:38:43 FBS_OUT id=130 port=port-7f17ae199a5b8a1108f6a6afdf5a1e5f op=on status=200 duration=2.198624335s outcome=acknowledged reported=on failure=none write_failed=false
 2026/12/16 22:39:42 PROCESS_HEALTH interval_ms=60010 cpu_percent=0.02 rss_bytes=31072256 heap_bytes=1781464 alloc_bytes_delta=127512 goroutines=91 gc_cycles_delta=1 gc_cycles_total=210 gc_cpu_seconds_est_total=0.946177 archive_dropped_total=0
 2026/12/16 22:40:42 PROCESS_HEALTH interval_ms=60001 cpu_percent=0.00 rss_bytes=31072256 heap_bytes=1781464 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=210 gc_cpu_seconds_est_total=0.946462 archive_dropped_total=0
 2026/12/16 22:41:42 PROCESS_HEALTH interval_ms=60029 cpu_percent=0.01 rss_bytes=31072256 heap_bytes=1761144 alloc_bytes_delta=130816 goroutines=91 gc_cycles_delta=1 gc_cycles_total=211 gc_cpu_seconds_est_total=0.950649 archive_dropped_total=0
@@ -902,8 +900,8 @@
 2026/12/17 01:53:42 PROCESS_HEALTH interval_ms=59958 cpu_percent=0.01 rss_bytes=31338496 heap_bytes=1728608 alloc_bytes_delta=7072 goroutines=91 gc_cycles_delta=1 gc_cycles_total=299 gc_cpu_seconds_est_total=1.310319 archive_dropped_total=0
 2026/12/17 01:54:42 PROCESS_HEALTH interval_ms=60041 cpu_percent=0.00 rss_bytes=31338496 heap_bytes=1728608 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=299 gc_cpu_seconds_est_total=1.310319 archive_dropped_total=0
 2026/12/17 01:55:42 PROCESS_HEALTH interval_ms=59960 cpu_percent=0.01 rss_bytes=31338496 heap_bytes=1727880 alloc_bytes_delta=9400 goroutines=91 gc_cycles_delta=1 gc_cycles_total=300 gc_cpu_seconds_est_total=1.313980 archive_dropped_total=0
-2026/12/17 01:56:36 FBS_IN id=131 tool="TOOL-505" port=28910 op=off method=GET remote=192.0.2.233:47647
-2026/12/17 01:56:38 FBS_OUT id=131 port=28910 op=off status=200 duration=2.192112427s outcome=acknowledged reported=off failure=none write_failed=false
+2026/12/17 01:56:36 FBS_IN id=131 tool="TOOL-858bac69d185df77f1acab142dd5fef8" port=port-7f17ae199a5b8a1108f6a6afdf5a1e5f op=off method=GET remote=ip4-1b50b0e032b8aab5d30159f3fae9d45c.example.invalid:port-853ee49de4b4063f147a2eba785ad099
+2026/12/17 01:56:38 FBS_OUT id=131 port=port-7f17ae199a5b8a1108f6a6afdf5a1e5f op=off status=200 duration=2.192112427s outcome=acknowledged reported=off failure=none write_failed=false
 2026/12/17 01:56:42 PROCESS_HEALTH interval_ms=59998 cpu_percent=0.02 rss_bytes=31338496 heap_bytes=1760008 alloc_bytes_delta=32128 goroutines=92 gc_cycles_delta=0 gc_cycles_total=300 gc_cpu_seconds_est_total=1.313980 archive_dropped_total=0
 2026/12/17 01:57:42 PROCESS_HEALTH interval_ms=60002 cpu_percent=0.00 rss_bytes=31338496 heap_bytes=1760008 alloc_bytes_delta=0 goroutines=91 gc_cycles_delta=0 gc_cycles_total=300 gc_cpu_seconds_est_total=1.314265 archive_dropped_total=0
 2026/12/17 01:58:42 PROCESS_HEALTH interval_ms=60039 cpu_percent=0.01 rss_bytes=31338496 heap_bytes=1764312 alloc_bytes_delta=219560 goroutines=91 gc_cycles_delta=1 gc_cycles_total=301 gc_cpu_seconds_est_total=1.318106 archive_dropped_total=0

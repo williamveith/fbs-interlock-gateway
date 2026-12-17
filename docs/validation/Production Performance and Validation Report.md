@@ -1,218 +1,315 @@
-# Production Performance and Validation
+# Production Performance and Validation Report
 
-This document summarizes observed production performance of the FBS Interlock Gateway using two application log exports. The first establishes an extended production baseline; the second evaluates a newer build with structured request logging and process-health telemetry.
+This is a cumulative validation record for the FBS Interlock Gateway. Production results are organized by release in expandable tables, and automated fuzz-testing results are reported separately by campaign. The observations are based on actual facility use and the recorded results of automated tests.
 
-The results reflect actual equipment use and network conditions, including intentionally disconnected interlocks. They are observational validation results, not controlled load tests or a formal availability or safety certification.
+## 1. Summary
 
-## 1. Datasets and scope
+| Evidence | Result |
+| --- | ---: |
+| Production observation windows | 2 |
+| Recorded production FBS requests | 12,103 |
+| Matched outgoing response records | 12,103 (100.00%) |
+| Successful downstream operations | 10,523 |
+| Confirmed intentionally disconnected interlock requests | 1,556 |
+| Other terminal downstream failures | 24 |
+| Adjusted downstream success | 10,523 / 10,547 (99.77%) |
+| Fuzz targets passed | 24 / 24 (PASS) |
+| Reported fuzz executions | 12,044,541 |
+| New interesting fuzz inputs | 26 |
 
-| | Extended production baseline | Structured telemetry evaluation |
-| --- | --- | --- |
-| Software build | `v4.1.0-11-g19750ea` | `v4.2.0-1-gb730a6c` |
-| Git commit | `19750ea` | `b730a6c` |
-| Observation period | Oct 20–Dec 12, 2026 (~53 days) | Dec 16–17, 2026 (~10 h 12 min) |
-| First / last logged event (local log time) | Oct 20, 07:30:11 / Dec 12, 17:06:48 | Dec 16, 15:57:42 / Dec 17, 02:09:21 |
-| Log export (UTC) | Dec 12, 23:06:48 | Dec 17, 08:09:21 |
-| Archive files | 66 | 2 |
-| Export lines | 26,161 | 920 |
-| Equipment endpoints receiving requests | 34 | 34 |
-| Paired FBS requests and responses | 11,972 | 131 |
-| Process-health samples | Not recorded | 611 |
-| Source data | [`sanitized-logs-20261212T230648Z.log`](./logs/sanitized-logs-20261212T230648Z.log) | [`sanitized-logs-20261217T080921Z.log`](./logs/sanitized-logs-20261217T080921Z.log) |
+Production records extend through December 17, 2026. The extended v4.1.0 window demonstrates consistent response behavior over approximately 53 days. The shorter v4.2.0 window adds explicit request outcomes and resource telemetry. Fuzzing provides complementary evidence about exercised software behaviors under generated inputs but is not a production workload measurement.
 
-The datasets cover separate observation windows and different software builds. Tool, listening-port and network pseudonyms are consistent within each export but assigned independently across exports. They must not be used to identify the same physical equipment between datasets.
+## 2. Production machine logs
 
-Both exports were processed with the [log sanitization utility](../../scripts/validation/sanitize_gateway_log.py), which removes deployment identifiers and sensitive network information while preserving request timing, operation, outcome and relevant diagnostics. The public logs retain operational timestamps.
+### 2.1 Source logs and deployment scope
 
-## 2. Reliability and request completion
+Each row represents the sanitized production log associated with a release and identifies the exact build observed. When a new release is added, append a row to each applicable production table. When the same release's log grows, recalculate and update its existing row from the deduplicated log.
 
-The gateway distinguishes its ability to handle an FBS request from its ability to obtain a successful response from the destination interlock.
+| Release | Observed build / commit | Observation period (local log time) | Export boundary (UTC) | Archives | Application records | Tools receiving requests | FBS requests | Production log |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+| v4.1.0 | `v4.1.0-11-g19750ea` / `19750ea` | 2026-10-20 07:30:11 – 2026-12-12 17:06:48 (~53 days) | 2026-12-12 23:06:48 | 66 | 26,028 | 34 | 11,972 | [sanitized-logs-v4.1.0.logs](./logs/sanitized-logs-v4.1.0.logs) |
+| v4.2.0 | `v4.2.0-1-gb730a6c` / `b730a6c` | 2026-12-16 15:57:42 – 2026-12-17 02:09:21 (~10 h 12 min) | 2026-12-17 08:09:21 | 2 | 915 | 34 | 131 | [sanitized-logs-v4.2.0.logs](./logs/sanitized-logs-v4.2.0.logs) |
 
-| Metric | v4.1.0 baseline | v4.2.0 telemetry |
-| --- | ---: | ---: |
-| Recorded inbound FBS requests | 11,972 | 131 |
-| Matched outbound response records | 11,972 | 131 |
-| Recorded HTTP 200 responses | 11,972 | 131 |
-| Requests without a matched response record | 0 | 0 |
-| Recorded response completion | 100.00% | 100.00% |
-| Operations without a terminal downstream error | 10,408 | 115 |
-| Confirmed intentionally unplugged interlock requests | 1,540 | 16 |
-| Other terminal downstream failures | 24 | 0 |
-| Unadjusted operational success | 86.94% | 87.79% |
-| Eligible requests after intentional-disconnection exclusion | 10,432 | 115 |
-| **Adjusted operational success** | **99.77%** | **100.00%** |
-| Recorded application crashes | 0 | 0 |
-| Recorded response-write failures | Not separately instrumented | 0 |
+Application-record counts exclude archive markers and the sanitization header. Both logs use the same deterministic pseudonymization key identifier, and the 34 tool pseudonyms receiving FBS traffic match across releases. This permits comparison of stable identifiers, not independent confirmation that physical equipment or its configuration remained unchanged.
 
-Across the two exports, all **12,103** recorded inbound requests have a matched outgoing response record. These are log-derived completion measurements, not independent confirmation that the FBS server received every response.
+### 2.2 Request completion and downstream reliability
 
-### Treatment of intentionally disconnected interlocks
+| Release | Incoming | Matched outgoing | HTTP 200 | Completion | Downstream successes | Intentional disconnections | Other terminal errors | Unadjusted success | Adjusted success |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| v4.1.0 | 11,972 | 11,972 | 11,972 | 100.00% | 10,408 | 1,540 | 24 | 86.94% | **10,408 / 10,432 (99.77%)** |
+| v4.2.0 | 131 | 131 | 131 | 100.00% | 115 | 16 | 0 | 87.79% | **115 / 115 (100.00%)** |
 
-The facility operator confirmed that the legacy `no such host` errors and the newer structured `failure=transport phase=dns_lookup` fallback events were caused by intentionally unplugged interlocks. They are treated as expected external dependency unavailability rather than unexpected gateway or interlock failures.
+All recorded incoming requests had matched outgoing responses. An HTTP 200 response is evidence of gateway request handling, not proof that the destination accepted a command or that the client received the response. The distinction is especially important for intentionally disconnected interlocks, which can receive a recorded safe-state fallback response without any independent measurement of the physical relay.
 
-Only the individually confirmed disconnected-device requests are excluded. Successful requests to those devices when connected, and all other communication failures, remain in the analysis.
+**Adjusted downstream success** excludes only requests confirmed by the facility operator to have targeted intentionally disconnected equipment. The legacy definitive DNS failures (1,540) and the structured DNS-lookup fallback events (16) have that confirmation for these particular windows; other DNS failures remain included.
 
-Adjusted operational success is calculated as:
+### 2.3 Response latency
 
-```text
-successful downstream operations / (all requests - confirmed intentional-disconnection requests)
+Response times use logged durations and exclude only the confirmed intentional disconnections. All other terminal failures remain in the distribution.
+
+| Release | Eligible requests | Minimum (ms) | Mean (ms) | P50 (ms) | P90 (ms) | P95 (ms) | P99 (ms) | Maximum (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| v4.1.0 | 10,432 | 37.9 | 725.0 | 396.9 | 2,187.7 | 2,205.8 | 2,287.9 | 10,151.6 |
+| v4.2.0 | 115 | 200.5 | 516.7 | 215.5 | 1,125.3 | 1,136.8 | 2,197.7 | 2,204.5 |
+
+| Release | Eligible requests | Under 1 s | Under 3 s | Within 5 s | Over 5 s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| v4.1.0 | 10,432 | 6,960 (66.72%) | 10,385 (99.55%) | 10,409 (99.78%) | 23 (0.22%) |
+| v4.2.0 | 115 | 83 (72.17%) | 115 (100.00%) | 115 (100.00%) | 0 (0.00%) |
+
+```mermaid
+xychart-beta
+    title "Adjusted P95 response time by release"
+    x-axis ["v4.1.0 (n=10432)", "v4.2.0 (n=115)"]
+    y-axis "Duration (ms)" 0 --> 2500
+    bar [2205.8, 1136.8]
 ```
 
-- **Legacy:** 10,408 / (11,972 − 1,540) = 99.77%.
-- **Structured:** 115 / (131 − 16) = 100.00%.
+The shorter v4.2.0 observation has a lower observed P50 and P95, but the different workloads and observation periods do not establish a version-to-version performance improvement. Network and device behavior contribute to measured duration.
 
-For the legacy export, a successful downstream operation means a request without a recorded terminal downstream error. For the structured export, it means an explicit `observed` or `acknowledged` outcome.
+### 2.4 Operation-level performance
 
-### Success by operation
+The latency columns below use only successful downstream operations; adjusted success includes all eligible requests.
 
-| Operation | v4.1.0 successful / eligible | Adjusted success | v4.2.0 successful / eligible | Adjusted success |
+| Release | Operation | Received | Intentional disconnections | Other failures | Success / eligible | Adjusted success | Successful P50 (ms) | Successful P95 (ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| v4.1.0 | Status | 9,992 | 1,216 | 19 | 8,757 / 8,776 | 99.78% | 396.1 | 2,205.5 |
+| v4.1.0 | Activation | 1,014 | 182 | 3 | 829 / 832 | 99.64% | 399.4 | 2,200.2 |
+| v4.1.0 | Deactivation | 966 | 142 | 2 | 822 / 824 | 99.76% | 398.6 | 2,199.9 |
+| v4.2.0 | Status | 102 | 12 | 0 | 90 / 90 | 100.00% | 213.4 | 1,131.8 |
+| v4.2.0 | Activation | 14 | 2 | 0 | 12 / 12 | 100.00% | 275.4 | 2,201.3 |
+| v4.2.0 | Deactivation | 15 | 2 | 0 | 13 / 13 | 100.00% | 387.0 | 1,547.5 |
+
+The structured v4.2.0 log recorded 90 observed status responses, 25 acknowledged commands and 16 fallback responses. In particular, the small samples for newer-build activation and deactivation do not establish stable tail latency.
+
+### 2.5 Fault isolation, retries and recovery
+
+| Release | Intentional disconnections | Responses to disconnected devices | Disconnect P50 (ms) | Disconnect P95 (ms) | Disconnect worst (ms) | Other TCP errors | Other TLS errors | Other DNS errors |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| v4.1.0 | 1,540 | 1,540 | 2.68 | 3.75 | 69.62 | 22 | 1 | 1 |
+| v4.2.0 | 16 | 16 | 2.86 | 4.87 | 7.25 | 0 | 0 | 0 |
+
+| Release | Status retry events | Events matched to FBS requests | Matched requests recovered | Unattributed retry events | Response-write failures |
+| --- | ---: | ---: | ---: | ---: | --- |
+| v4.1.0 | 48 | 27 | 8 | 21 | Not instrumented |
+| v4.2.0 | 1 | 0 | 0 | 1 | 0 |
+
+The v4.2.0 retry was a TCP connection timeout during startup before the first FBS request. Unattributed retries cannot be interpreted as failed or recovered FBS operations.
+
+### 2.6 Workload and long-duration stability
+
+| Release | Peak arrivals in one second | Peak arrivals in one minute | Weekly P95 range (ms) | Relative weekly P95 variation |
 | --- | ---: | ---: | ---: | ---: |
-| Status | 8,757 / 8,776 | 99.78% | 90 / 90 | 100.00% |
-| Activation | 829 / 832 | 99.64% | 12 / 12 | 100.00% |
-| Deactivation | 822 / 824 | 99.76% | 13 / 13 | 100.00% |
-| **Total** | **10,408 / 10,432** | **99.77%** | **115 / 115** | **100.00%** |
+| v4.1.0 | 34 | 104 | 2,200.1–2,209.3 | 0.42% |
+| v4.2.0 | 34 | 34 | Insufficient observation window | — |
 
-The newer build logged 90 observed status results, 25 acknowledged state-change operations and 16 fallback responses. No other terminal FBS failure or response-write failure was recorded.
+Weekly P95 includes successful requests without associated retries. Arrival-burst counts describe requests sharing logged timestamp buckets, not measured concurrent requests.
 
-> An HTTP 200 response indicates that the gateway handled the request. A fallback response reports the configured safe state; it does not independently establish the physical state of a disconnected relay. An acknowledged command is not equivalent to an independent physical-output measurement.
+| Release | Week beginning (2026) | Error/retry-free requests | P95 (ms) |
+| --- | --- | ---: | ---: |
+| v4.1.0 | Oct 20 | 1,907 | 2,209.3 |
+| v4.1.0 | Oct 27 | 1,441 | 2,202.1 |
+| v4.1.0 | Nov 3 | 922 | 2,200.6 |
+| v4.1.0 | Nov 10 | 1,499 | 2,200.1 |
+| v4.1.0 | Nov 17 | 996 | 2,209.1 |
+| v4.1.0 | Nov 24 | 348 | 2,207.0 |
+| v4.1.0 | Dec 1 | 1,578 | 2,204.3 |
+| v4.1.0 | Dec 8 (partial) | 1,709 | 2,202.2 |
 
-## 3. Latency and predictability
+```mermaid
+xychart-beta
+    title "v4.1.0 weekly P95 latency"
+    x-axis ["Oct 20", "Oct 27", "Nov 3", "Nov 10", "Nov 17", "Nov 24", "Dec 1", "Dec 8"]
+    y-axis "P95 (ms, zoomed scale)" 2190 --> 2220
+    line [2209.3, 2202.1, 2200.6, 2200.1, 2209.1, 2207.0, 2204.3, 2202.2]
+```
 
-The adjusted distribution excludes the confirmed intentionally unplugged interlock requests because immediate DNS failures can artificially lower the overall latency figures. Other terminal failures remain included. Percentiles use linear interpolation over sorted duration values.
+The narrow axis reveals the small weekly changes; the total P95 range is only 9.2 ms. The baseline provides no evidence of progressive weekly latency growth.
 
-### Adjusted response time
+| Release | Arrivals in same logged second | Error/retry-free requests | P95 (ms) |
+| --- | --- | ---: | ---: |
+| v4.1.0 | Exactly 1 | 1,797 | 2,202.2 |
+| v4.1.0 | At least 2 | 8,603 | 2,204.4 |
+| v4.1.0 | At least 5 | 7,696 | 2,203.3 |
+| v4.1.0 | At least 10 | 6,193 | 2,204.5 |
+| v4.1.0 | At least 20 | 4,252 | 2,206.1 |
+| v4.1.0 | At least 30 | 2,198 | 2,208.1 |
 
-| Statistic | v4.1.0 (10,432 requests) | v4.2.0 (115 requests) |
-| --- | ---: | ---: |
-| Minimum | 37.9 ms | 200.5 ms |
-| Mean | 725.0 ms | 516.7 ms |
-| Median (P50) | 396.9 ms | 215.5 ms |
-| P90 | 2,187.7 ms | 1,125.3 ms |
-| P95 | 2,205.8 ms | 1,136.8 ms |
-| P99 | 2,287.9 ms | 2,197.7 ms |
-| Maximum | 10,151.6 ms | 2,204.5 ms |
-| Under 1 s | 66.72% | 72.17% |
-| Under 3 s | 99.55% | 100.00% |
-| Within 5 s | 99.78% | 100.00% |
+The baseline P95 increased approximately 0.27% between single-arrival groups and groups with at least 30 arrivals. The threshold groups overlap. This supports predictability under the observed polling bursts; it does not establish maximum sustainable throughput.
 
-### Successful-operation latency
+### 2.7 Process lifecycle
 
-| Operation | v4.1.0 median / P95 | v4.2.0 median / P95 |
-| --- | ---: | ---: |
-| Status | 396.1 / 2,205.5 ms | 213.4 / 1,131.8 ms |
-| Activation | 399.4 / 2,200.2 ms | 275.4 / 2,201.3 ms |
-| Deactivation | 398.6 / 2,199.9 ms | 387.0 / 1,547.5 ms |
+| Release | Startups | Graceful shutdowns | Subsequent startups | Admin restart requests | Recorded crashes | Shutdown-to-next-startup min / mean / max | Sum of intervals | Last startup to export |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | --- |
+| v4.1.0 | 13 | 12 | 12 | 11 | 0 | 2 / 2.33 / 4 s | 28 s | 25 d 18 h 28 min |
+| v4.2.0 | 1 | 0 | 0 | 0 | 0 | — | — | 10 h 12 min |
 
-The extended baseline demonstrates consistent response times across the three operation classes. The newer export has a lower observed median and P95, but its much smaller sample and different traffic distribution do not establish a version-to-version performance improvement. Device, protocol and network characteristics also contribute to end-to-end latency.
+These intervals only measure the time between the shutdown completion and next startup record. They do not measure verified readiness, all downtime, or independently observed uptime. Zero recorded crashes does not prove there were no unlogged events.
 
-### Arrival bursts
+### 2.8 System resource utilization
 
-| Observed FBS arrival rate | v4.1.0 | v4.2.0 |
-| --- | ---: | ---: |
-| Peak requests within one logged second | 34 | 34 |
-| Peak requests within one logged minute | 104 | 34 |
+CPU values are percentages of one logical CPU; memory values are MiB. Periodic process-health telemetry was introduced in the newer observed build, so the earlier build is marked as not instrumented rather than reporting zeros.
 
-For the legacy dataset, among requests without recorded terminal failures or associated retries:
+| Release | Samples | Sampling period | CPU weighted mean / P95 / peak (%) | RSS median / P95 / peak (MiB) | Go heap median / P95 / peak (MiB) | Goroutines median / P95 / peak |
+| --- | ---: | --- | --- | --- | --- | --- |
+| v4.1.0 | — | Not instrumented | — | — | — | — |
+| v4.2.0 | 611 | 10 h 10 min | 0.0089 / 0.01 / 0.49 | 29.72 / 29.92 / 29.92 | 1.65 / 1.70 / 2.67 | 91 / 91 / 123 |
 
-| Requests arriving in the same logged second | P95 latency |
-| --- | ---: |
-| Exactly 1 | 2,202.2 ms |
-| 2 or more | 2,204.4 ms |
-| 5 or more | 2,203.3 ms |
-| 10 or more | 2,204.5 ms |
-| 20 or more | 2,206.1 ms |
-| 30 or more | 2,208.1 ms |
+| Release | Minimum RSS (MiB) | Final RSS / heap (MiB) | Heap allocation during samples (MiB) | Cumulative GC cycles | Estimated cumulative GC CPU (s) | Maximum logged archive dropped-record count |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| v4.1.0 | — | — | — | — | — | — |
+| v4.2.0 | 22.63 | 29.82 / 1.65 | 40.82 | 305 | 1.33 | 0 |
 
-P95 increased by approximately 0.27% between the single-arrival group and the 30-or-more group. This supports consistent operation under the observed polling bursts. These are overlapping arrival-load groups, not controlled concurrency measurements, and they do not establish maximum sustainable throughput.
+| Release | Sampling block start (local) | Observations | Median RSS (MiB) | Median Go heap (MiB) |
+| --- | --- | ---: | ---: | ---: |
+| v4.2.0 | Dec 16 15:58 | 60 | 24.52 | 1.61 |
+| v4.2.0 | Dec 16 16:58 | 60 | 29.39 | 1.65 |
+| v4.2.0 | Dec 16 17:58 | 60 | 29.60 | 1.65 |
+| v4.2.0 | Dec 16 18:58 | 60 | 29.78 | 1.65 |
+| v4.2.0 | Dec 16 19:58 | 60 | 29.36 | 1.65 |
+| v4.2.0 | Dec 16 20:58 | 60 | 29.64 | 1.65 |
+| v4.2.0 | Dec 16 21:58 | 60 | 29.70 | 1.65 |
+| v4.2.0 | Dec 16 22:58 | 60 | 29.92 | 1.65 |
+| v4.2.0 | Dec 16 23:58 | 60 | 29.92 | 1.65 |
+| v4.2.0 | Dec 17 00:58 | 60 | 29.89 | 1.65 |
+| v4.2.0 | Dec 17 01:58 (partial) | 11 | 29.82 | 1.65 |
 
-## 4. Fault tolerance and recovery
+```mermaid
+xychart-beta
+    title "v4.2.0 median resident memory by sampling block"
+    x-axis ["15:58", "16:58", "17:58", "18:58", "19:58", "20:58", "21:58", "22:58", "23:58", "00:58", "01:58"]
+    y-axis "RSS (MiB)" 0 --> 35
+    line [24.52, 29.39, 29.60, 29.78, 29.36, 29.64, 29.70, 29.92, 29.92, 29.89, 29.82]
+```
 
-### Intentional dependency unavailability
+Resident memory settled near 30 MiB following initial growth. CPU and heap usage remained low under the observed workload, which included long idle intervals and only 131 FBS requests. The data do not establish memory-leak absence, resource use in the earlier build, or sustained high-load capacity.
 
-| Failure-response metric | v4.1.0 | v4.2.0 |
-| --- | ---: | ---: |
-| Confirmed disconnected-device requests | 1,540 | 16 |
-| Recorded responses | 1,540 | 16 |
-| Median failure response | 2.68 ms | 2.86 ms |
-| P95 failure response | 3.75 ms | 4.87 ms |
-| Maximum failure response | 69.62 ms | 7.25 ms |
+## 3. Automated fuzzing logs
 
-Definitive DNS failures were handled rapidly in both deployments. Unplugged equipment did not prevent the gateway from continuing to produce responses for the observed requests.
+<!-- BEGIN GENERATED FUZZ RESULTS -->
 
-### Other communication failures
+### 3.1 Fuzzing campaign record
 
-| Terminal failure stage | v4.1.0 | v4.2.0 |
-| --- | ---: | ---: |
-| TCP connection | 22 | 0 |
-| TLS handshake | 1 | 0 |
-| DNS timeout (not confirmed as intentional disconnection) | 1 | 0 |
-| **Total other terminal FBS failures** | **24** | **0** |
+**Complete source transcript:** [logs-fuzzing.log](logs/logs-fuzzing.log)
 
-The legacy log also records 48 status retry events. Of these, 27 can be associated unambiguously with individual FBS requests; eight of those requests recovered without a recorded terminal error. The remaining 21 retries are retained as event counts without assigning a request-level recovery outcome.
+| Metadata | Value |
+| --- | --- |
+| Build | `v4.2.0-8-g1d5afde-dirty` |
+| Commit | `1d5afde` |
+| Git commit date | 2026-12-17T04:55:57-06:00 |
+| Fuzz started (UTC) | 2026-12-17T13:03:25Z |
+| Fuzz finished (UTC) | 2026-12-17T13:08:00Z |
+| Go version | go1.26.12 |
+| OS / architecture | darwin/arm64 |
+| Configured fuzz time | 10s |
+| Configured workers per target | 6 |
+| Campaign outcome | **PASS** |
 
-The newer log records one TCP connection timeout retry during startup, before the first recorded FBS request. It is counted as a retry event, not a terminal FBS failure. No unplanned downstream terminal failure was recorded during this short observation window.
+| Campaign metric | Result |
+| --- | --- |
+| Packages represented | 8 |
+| Passed / recorded targets | **24 / 24** |
+| Failed targets | 0 |
+| Incomplete targets | 0 |
+| Reported executions | **12,044,541** |
+| New interesting inputs | 26 |
+| Baseline corpus entries (sum) | 10,898 |
+| Final reported corpus entries (sum) | 10,924 |
+| Targets with progress counters | 24 / 24 |
+| Sum of package test durations | 4 min 11.415 s (24/24 target durations reported) |
 
-## 5. Long-duration stability and restart behavior
+The terminal campaign marker reports successful completion. Counts are the final reported counters per target, not unique inputs or coverage percentages. The duration sum is not an independently measured campaign wall time. A dirty build identifier includes local tracked changes that the commit alone does not identify.
 
-The v4.1.0 baseline provides the extended observation window. For requests without a terminal error or an associated retry, the weekly P95 latency remained within **2,200.1–2,209.3 ms**, a range of approximately **0.42%** relative to the minimum.
+### 3.2 Fuzzing results by package
 
-| Week beginning | Eligible error/retry-free requests | P95 |
-| --- | ---: | ---: |
-| Oct 20 | 1,907 | 2,209.3 ms |
-| Oct 27 | 1,441 | 2,202.1 ms |
-| Nov 3 | 922 | 2,200.6 ms |
-| Nov 10 | 1,499 | 2,200.1 ms |
-| Nov 17 | 996 | 2,209.1 ms |
-| Nov 24 | 348 | 2,207.0 ms |
-| Dec 1 | 1,578 | 2,204.3 ms |
-| Dec 8 (partial week) | 1,709 | 2,202.2 ms |
+| Package | Passed / recorded | Failed | Incomplete | Executions | New interesting |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `internal/updateauth` | 2 / 2 | 0 | 0 | 1,753,708 | 0 |
+| `internal/shelly` | 6 / 6 | 0 | 0 | 1,642,318 | 2 |
+| `internal/fbs` | 2 / 2 | 0 | 0 | 712,665 | 3 |
+| `internal/status` | 1 / 1 | 0 | 0 | 635,430 | 6 |
+| `internal/configstore` | 1 / 1 | 0 | 0 | 16,926 | 9 |
+| `internal/admin` | 6 / 6 | 0 | 0 | 1,750,027 | 2 |
+| `internal/config` | 4 / 4 | 0 | 0 | 3,606,661 | 3 |
+| `internal/applog` | 2 / 2 | 0 | 0 | 1,926,806 | 1 |
+| **Total** | **24 / 24** | 0 | 0 | **12,044,541** | 26 |
 
-| Lifecycle metric | v4.1.0 | v4.2.0 |
-| --- | ---: | ---: |
-| Logged startups | 13 | 1 |
-| Logged graceful shutdowns | 12 | 0 |
-| Logged restarts | 12 | 0 |
-| Admin UI restart requests | 11 | 0 |
-| Shutdown-complete to next version-log interval (min / mean / max) | 2 / 2.33 / 4 s | Not applicable |
-| Sum of observed shutdown-to-restart intervals | 28 s | Not applicable |
-| Last startup to end of export | 25.77 days | 10 h 12 min |
+```mermaid
+xychart-beta
+    title "Reported fuzz executions by package"
+    x-axis ["updateauth", "shelly", "fbs", "status", "configstore", "admin", "config", "applog"]
+    y-axis "Executions (millions)" 0 --> 4
+    bar [1.754, 1.642, 0.713, 0.635, 0.017, 1.750, 3.607, 1.927]
+```
 
-No progressive increase in weekly P95 was observed in the extended baseline. The restart intervals measure the time between logged shutdown completion and the next version/startup record, not verified full service readiness or all downtime. Neither export alone establishes an external availability SLA or uninterrupted uptime.
+Execution volume depends on target cost and target count; it is not a package quality ranking.
 
-## 6. Process-health telemetry (v4.2.0)
+### 3.3 Fuzzing results by target
 
-The newer build records periodic `PROCESS_HEALTH` events. Its export contains 611 approximately one-minute samples spanning 10 hours 10 minutes between the first and last sample timestamps.
+| Package | Fuzz target | Baseline corpus | Executions | New interesting | Final reported corpus | Test duration | Result |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `internal/updateauth` | `FuzzParseSignedChecksum` | 294 | 1,579,532 | 0 | 294 | 10.510 s | PASS |
+| `internal/updateauth` | `FuzzVerifySignedUpdate` | 595 | 174,176 | 0 | 595 | 10.373 s | PASS |
+| `internal/shelly` | `FuzzDigestChallenge` | 631 | 257,321 | 0 | 631 | 10.624 s | PASS |
+| `internal/shelly` | `FuzzDigestQuotedChallenge` | 109 | 280,478 | 0 | 109 | 10.570 s | PASS |
+| `internal/shelly` | `FuzzDecodeSwitchStatus` | 545 | 309,180 | 0 | 545 | 10.518 s | PASS |
+| `internal/shelly` | `FuzzShellyHTTPStatus` | 684 | 234,524 | 0 | 684 | 10.497 s | PASS |
+| `internal/shelly` | `FuzzShellyRedirectRejection` | 1,175 | 238,538 | 1 | 1,176 | 10.617 s | PASS |
+| `internal/shelly` | `FuzzRPCURL` | 185 | 322,277 | 1 | 186 | 10.397 s | PASS |
+| `internal/fbs` | `FuzzFBSRequestHandling` | 53 | 395,281 | 1 | 54 | 10.430 s | PASS |
+| `internal/fbs` | `FuzzFBSHTTPWire` | 735 | 317,384 | 2 | 737 | 10.522 s | PASS |
+| `internal/status` | `FuzzStatusRevisionOrdering` | 203 | 635,430 | 6 | 209 | 10.393 s | PASS |
+| `internal/configstore` | `FuzzConfigStoreTransactions` | 239 | 16,926 | 9 | 248 | 10.421 s | PASS |
+| `internal/admin` | `FuzzAdminConfigPut` | 1,083 | 256,129 | 1 | 1,084 | 10.588 s | PASS |
+| `internal/admin` | `FuzzAdminPasswordSemantics` | 253 | 330,583 | 0 | 253 | 10.545 s | PASS |
+| `internal/admin` | `FuzzAdminRequestProtection` | 706 | 230,816 | 0 | 706 | 10.759 s | PASS |
+| `internal/admin` | `FuzzAdminPasswordsAcrossPortChanges` | 239 | 311,237 | 0 | 239 | 10.417 s | PASS |
+| `internal/admin` | `FuzzAdminPasswordsOnPortReuse` | 221 | 321,589 | 1 | 222 | 10.344 s | PASS |
+| `internal/admin` | `FuzzAdminConfigGetOmitsPasswords` | 28 | 299,673 | 0 | 28 | 10.509 s | PASS |
+| `internal/config` | `FuzzConfigValidation` | 436 | 905,226 | 0 | 436 | 10.354 s | PASS |
+| `internal/config` | `FuzzConfigValidateTool` | 366 | 831,526 | 0 | 366 | 10.364 s | PASS |
+| `internal/config` | `FuzzConfigCloneIsolation` | 3 | 1,097,555 | 0 | 3 | 10.328 s | PASS |
+| `internal/config` | `FuzzConfigYAMLLoad` | 2,057 | 772,354 | 3 | 2,060 | 10.671 s | PASS |
+| `internal/applog` | `FuzzTruncateLogRecord` | 5 | 1,860,466 | 0 | 5 | 10.335 s | PASS |
+| `internal/applog` | `FuzzLogArchiveWriteExport` | 53 | 66,340 | 1 | 54 | 10.329 s | PASS |
 
-| Metric | Median | P95 | Maximum |
-| --- | ---: | ---: | ---: |
-| CPU utilization (% of one logical CPU) | 0.00% | 0.01% | 0.49% |
-| Resident set size (RSS) | 29.72 MiB | 29.92 MiB | 29.92 MiB |
-| Go heap objects | 1.65 MiB | 1.70 MiB | 2.67 MiB |
-| Goroutines | 91 | 91 | 123 |
+PASS requires an explicit PASS, a matching successful package result, completed baseline coverage gathering and a progress counter. FAIL and INCOMPLETE remain distinct. This section reflects the latest transcript; it does not certify untested behavior.
 
-Additional observations:
+<!-- END GENERATED FUZZ RESULTS -->
 
-- Interval-weighted CPU utilization averaged approximately **0.0089%** of one logical CPU, calculated from the rounded logged samples.
-- RSS ranged from 22.63 to 29.92 MiB and ended at 29.82 MiB. RSS settled near 30 MiB after initial growth during the observed run; this does not establish absence of a long-term memory leak.
-- Go heap usage ranged from 1.58 to 2.67 MiB and ended at 1.65 MiB.
-- 40.82 MiB of cumulative heap allocation was recorded across sampling intervals; this represents allocation activity, not retained memory.
-- 305 garbage-collection cycles were recorded in the final cumulative counter; the final estimated cumulative GC CPU time was 1.33 s.
-- The archive dropped-record counter was zero in all 611 samples.
+## 4. Measurement methodology and limitations
 
-The observed CPU, memory and goroutine measurements indicate low resource utilization at the recorded workload. The window included long idle periods and only 131 FBS requests, so these measurements must not be extrapolated to sustained high-load performance or maximum capacity. They do not establish resource usage for the earlier v4.1.0 observation window, which did not contain process-health telemetry.
+### Production
 
-## 7. Analysis methodology and limitations
+| Metric | Method |
+| --- | --- |
+| Request pairing | Legacy: exact pseudonymized client endpoint and operation, in log order. Structured: request ID within a startup session, verifying operation and listener port. |
+| Response completion | Matched outbound response records divided by recorded inbound requests. |
+| Downstream success | Legacy: no attributed terminal downstream error. Structured: explicit observed or acknowledged outcome. |
+| Unadjusted success | Downstream successes divided by all recorded FBS requests. |
+| Adjusted success | Downstream successes divided by all requests less individually confirmed intentional interlock disconnections. Do not automatically exclude new DNS failures. |
+| Latency | Recorded duration converted to milliseconds; linear interpolation over sorted samples. Adjusted distribution excludes intentional disconnections but includes other terminal failures. |
+| Retry attribution | Associate only with an unambiguously active matching tool and operation; retain unassociated retry events separately. |
+| Arrival bursts | Count arrivals by logged second or minute; overlapping threshold cohorts are not controlled concurrency measurements. |
+| Weekly stability | Seven-day bins beginning October 20, 2026; successful requests without associated retries. |
+| Lifecycle | Measure logged shutdown-complete to next startup-version intervals, not externally verified readiness or all downtime. |
+| CPU and memory | CPU mean weighted by actual sample interval; 1 MiB = 1,048,576 bytes. Allocation volume is activity, not retained memory. |
+| Missing telemetry | A dash means unavailable or not applicable, not an observed zero. |
 
-- Legacy requests are paired by exact pseudonymized client endpoint (`remote`) and operation (`url`), in log order. Each terminal downstream error is attributed to the unique matching tool and operation whose request is active between its incoming and outgoing records. All 1,564 terminal errors matched exactly one request. Retry events without such an association are counted separately.
-- Structured requests are paired using `id` within the gateway startup session, verifying that operation and listener port match. Outcome and failure classification come from `FBS_OUT` records. All 131 inbound records matched exactly one outbound record.
-- All latency measurements use the gateway-recorded `duration` field, converted to milliseconds, rather than subtracting second-resolution timestamps. Weekly latency groups use seven-day bins beginning October 20, 2026, with a partial final week.
-- Process-health statistics are calculated from the logged samples; CPU mean is weighted using the recorded `interval_ms`. Memory measurements use 1 MiB = 1,048,576 bytes.
-- Intentional-disconnection classification relies on the facility operator's confirmation. The structured format intentionally omits raw DNS error strings, so that classification is supplied by operational knowledge rather than inferred solely from the phase.
-- Recorded response completion is distinct from independent client receipt, actual downstream operation success, physical relay state and externally measured gateway availability.
-- No controlled saturation or long-duration resource stress testing is represented by these exports. Counts of unrecorded events cannot be independently determined from application logs alone.
+All legacy terminal errors (1,564) were matched to an individual request. The production logs were pseudonymized using the [log sanitization utility](../../scripts/validation/sanitize_gateway_log.py). Routine application records do not independently confirm external client receipt, physical relay state, safety behavior, full service availability or maximum throughput.
 
-## Conclusion
+### Fuzzing
 
-The extended production baseline demonstrates consistent latency and response completion over approximately 53 days, including real network failures and intentionally unplugged interlocks. The newer structured export demonstrates the same separation between request handling and downstream outcomes while providing direct evidence of low observed CPU and memory utilization.
+- Each command is treated as an individual target invocation. Use its final progress report, not the sum of intermediate cumulative execution counts.
+- Corpus totals are summed across targets and do not represent distinct inputs across the entire software project. Reported executions may include repeated inputs.
+- The sum of reported Go package test durations is not an independently measured end-to-end campaign wall-clock duration.
+- A passing fuzzing campaign supports tested behavior under generated inputs; it cannot exclude vulnerabilities, earlier failures, unexercised code paths or failures outside the test harness.
 
-Together, these observations support the gateway's reliability and fault isolation at the measured production workload. The longer baseline provides stronger evidence of operational stability; the shorter telemetry evaluation adds visibility into resource behavior and explicit failure classification, rather than proving a statistically comparable improvement or long-term resource bound.
+## 5. Updating this report
+
+- Keep the report at `docs/validation/Production Performance and Validation Report.md` and the logs under `docs/validation/logs/`.
+- For each newly released build, add its sanitized log in the source table and append release rows to the applicable production tables. For an extended log from the same build, update its existing figures rather than recounting overlapping records. Segment multiple builds within a release-tag log before aggregation if relevant.
+- Append operation, weekly, or sampling-block rows only when those measurements exist. Mark unavailable metrics explicitly. Update Mermaid charts from their associated tables; the tables remain the exact readable data source if a renderer does not support Mermaid.
+- Update the fuzzing campaign table with each recorded test campaign; retain its build/commit, date, command parameters, target counts, execution counts, outcome and source-log link when available. The target detail table reports the supplied campaign.
+- Recompute percentiles using the complete deduplicated records rather than averaging previous percentiles, and preserve the original logs for auditability.
+
