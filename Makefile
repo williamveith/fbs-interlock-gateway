@@ -238,7 +238,10 @@ endif
 # ================
 FUZZ_TIME ?= 100s
 FUZZ_PARALLEL ?= 6
-E2E_PYTHON ?= $(if $(wildcard $(BUILD_DIR)/venv/bin/python),$(BUILD_DIR)/venv/bin/python,python3)
+PYTHON ?= python3
+VENV_DIR := $(BUILD_DIR)/venv
+E2E_CHROMIUM = $(shell chromium --version >/dev/null 2>&1 && command -v chromium)
+VENV_PYTHON = $(VENV_DIR)/$(if $(wildcard $(VENV_DIR)/Scripts/python.exe),Scripts/python.exe,bin/python)
 
 .PHONY: \
 	run \
@@ -901,9 +904,20 @@ staticcheck:
 test-race:
 	go test -race -cover -count=10 ./...
 
-test-e2e:
+# Run the environment's interpreter directly so the caller's shell stays unchanged.
+.PHONY: python-env e2e-deps
+python-env:
+	@if ! "$(VENV_PYTHON)" -c 'import sys, pip; sys.exit(sys.prefix == sys.base_prefix)' >/dev/null 2>&1; then \
+		"$(PYTHON)" -m venv "$(VENV_DIR)"; \
+	fi
+
+e2e-deps: python-env required.txt
+	@"$(VENV_PYTHON)" -m pip install --disable-pip-version-check --quiet -r required.txt
+	@if [ -z "$(E2E_CHROMIUM)" ]; then "$(VENV_PYTHON)" -m playwright install chromium --only-shell; fi
+
+test-e2e: e2e-deps
 	go build $(GO_BUILD_FLAGS) -ldflags "-X main.version=v0.0.0-e2e" -o "$(BUILD_DIR)/test/gateway" $(CMD)
-	"$(E2E_PYTHON)" scripts/tests/admin_e2e.py "$(BUILD_DIR)/test/gateway"
+	E2E_CHROMIUM="$(E2E_CHROMIUM)" "$(VENV_PYTHON)" scripts/tests/admin_e2e.py "$(BUILD_DIR)/test/gateway"
 
 test-update: $(INSTALL_OUT) $(MACOS_ARM64_INSTALL_OUT)
 	bash scripts/tests/install-recovery.sh "$(INSTALL_OUT)" "$(MACOS_ARM64_INSTALL_OUT)"
@@ -999,8 +1013,8 @@ fuzz:
 	if [ "$$test_status" -ne 0 ]; then exit "$$test_status"; fi; \
 	exit "$$report_status"'
 
-fuzz-report:
-	@python3 scripts/validation/update_fuzz_report.py
+fuzz-report: python-env
+	@"$(VENV_PYTHON)" scripts/validation/update_fuzz_report.py
 
 fuzz-run::
 	go test ./internal/updateauth -run='^$$' -fuzz=FuzzParseSignedChecksum -fuzztime=$(FUZZ_TIME) -fuzzminimizetime=0 -parallel=$(FUZZ_PARALLEL)
@@ -1042,8 +1056,8 @@ release: \
 # UTILITIES
 # =========================
 
-sanitize-log:
-	python3 scripts/validation/sanitize_gateway_log.py "$(word 2,$(MAKECMDGOALS))"
+sanitize-log: python-env
+	"$(VENV_PYTHON)" scripts/validation/sanitize_gateway_log.py "$(word 2,$(MAKECMDGOALS))"
 
 ifeq ($(firstword $(MAKECMDGOALS)),sanitize-log)
 ifneq ($(words $(MAKECMDGOALS)),2)

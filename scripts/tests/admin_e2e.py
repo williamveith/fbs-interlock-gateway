@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 from http.client import HTTPConnection
 import json
+import os
 from pathlib import Path
 import shutil
 import socket
@@ -152,7 +153,7 @@ def editor(root):
             assert (root / "config.yaml").read_bytes() == mirror
             assert api("status")[0]["X-Restart-Required"] == "false"
 
-        browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        browser = pw.chromium.launch(executable_path=os.environ.get("E2E_CHROMIUM") or None)
         page = browser.new_page()
         page.set_default_timeout(7000)
         writes = []

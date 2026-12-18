@@ -1235,7 +1235,7 @@ Windows recovery simulations and PowerShell syntax checks run when `pwsh` is ava
 
 Run an individual target with `make test-e2e` or `make test-race`. The separate `make test` target runs the Go tests ten times without the race detector.
 
-For fuzzing, `make fuzz` runs each target for `FUZZ_TIME` (default `100s`) with `FUZZ_PARALLEL` workers (default `6`). It replaces [the fuzzing log](docs/validation/logs/logs-fuzzing.log) and runs `make fuzz-report` to update the validation report. Use `make fuzz-run` for a local run without updating those tracked reports.
+For fuzzing, `make fuzz` runs each target for `FUZZ_TIME` with `FUZZ_PARALLEL` workers. It replaces [the fuzzing log](docs/validation/logs/logs-fuzzing.log) and runs `make fuzz-report` to update the validation report. Use `make fuzz-run` for a local run without updating those tracked reports.
 
 TLS helper targets:
 

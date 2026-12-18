@@ -7,17 +7,17 @@ This is a cumulative validation record for the FBS Interlock Gateway. Production
 | Evidence | Result |
 | --- | ---: |
 | Production observation windows | 2 |
-| Recorded production FBS requests | 12,208 |
-| Matched outgoing response records | 12,208 (100.00%) |
-| Successful downstream operations | 10,609 |
+| Recorded production FBS requests | 13,682 |
+| Matched outgoing response records | 13,682 (100.00%) |
+| Successful downstream operations | 11,908 |
 | Confirmed intentionally disconnected interlock requests | 1,556 |
-| Other terminal downstream failures | 43 |
-| Adjusted downstream success | 10,609 / 10,652 (99.60%) |
+| Other terminal downstream failures | 218 |
+| Adjusted downstream success | 11,908 / 12,126 (98.20%) |
 | Fuzz targets passed | 24 / 24 (PASS) |
-| Reported fuzz executions | 141,384,584 |
-| New interesting fuzz inputs | 156 |
+| Reported fuzz executions | 139,300,286 |
+| New interesting fuzz inputs | 135 |
 
-Production records extend through December 17, 2026. The extended v4.1.0 window demonstrates consistent response behavior over approximately 53 days. The shorter v4.2.0 window adds explicit request outcomes and resource telemetry. Fuzzing provides complementary evidence about exercised software behaviors under generated inputs but is not a production workload measurement.
+Production records extend through December 18, 2026. The extended v4.1.0 window demonstrates consistent response behavior over approximately 53 days. The shorter v4.2.0 window adds explicit request outcomes and resource telemetry. Fuzzing provides complementary evidence about exercised software behaviors under generated inputs but is not a production workload measurement.
 
 ## 2. Production machine logs
 
@@ -28,7 +28,7 @@ Production records extend through December 17, 2026. The extended v4.1.0 window 
 | Release | Build / commit | First event (local) | Last event (local) | Export (UTC) | Archives | Records | Active tools | Production log |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | v4.1.0 | `v4.1.0-11-g19750ea` / `19750ea` | 2026-10-20 07:30:11 | 2026-12-12 17:06:48 | 2026-12-12 23:06:48 | 66 | 26,028 | 34 | [sanitized-logs-v4.1.0.logs](logs/sanitized-logs-v4.1.0.logs) |
-| v4.2.0 | `v4.2.0-1-gb730a6c` / `b730a6c` | 2026-12-16 15:57:42 | 2026-12-17 16:14:20 | 2026-12-17 22:14:20 | 2 | 1,972 | 34 | [sanitized-logs-v4.2.0.logs](logs/sanitized-logs-v4.2.0.logs) |
+| v4.2.0 | `v4.2.0-1-gb730a6c` / `b730a6c` | 2026-12-16 15:57:42 | 2026-12-18 12:47:25 | 2026-12-18 18:47:25 | 3 | 6,155 | 34 | [sanitized-logs-v4.2.0.logs](logs/sanitized-logs-v4.2.0.logs) |
 
 Each row aggregates one release tag across the builds listed. Event counts exclude archive headers. Active tools received at least one FBS request.
 
@@ -37,12 +37,12 @@ Each row aggregates one release tag across the builds listed. Event counts exclu
 | Release | Incoming | Matched OUT | HTTP 200 | Completion | Unmatched IN | Unmatched OUT | Write failures |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | v4.1.0 | 11,972 | 11,972 | 11,972 | 100.00% | 0 | 0 | — |
-| v4.2.0 | 236 | 236 | 236 | 100.00% | 0 | 0 | 0 |
+| v4.2.0 | 1,710 | 1,710 | 1,710 | 100.00% | 0 | 0 | 0 |
 
 | Release | Successes | Confirmed offline | Other failures | Rejected | Success / all IN | Success / eligible | Adjusted success |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | v4.1.0 | 10,408 | 1,540 | 24 | 0 | 86.94% | 10,408 / 10,432 | 99.77% |
-| v4.2.0 | 201 | 16 | 19 | 0 | 85.17% | 201 / 220 | 91.36% |
+| v4.2.0 | 1,500 | 16 | 194 | 0 | 87.72% | 1,500 / 1,694 | 88.55% |
 
 Eligible requests have matched responses and exclude rejections and confirmed intentional disconnections. Legacy success means no attributed terminal error. Structured success requires an observed or acknowledged outcome. An HTTP 200 or fallback response cannot establish physical relay state.
 
@@ -53,19 +53,19 @@ Durations in milliseconds include eligible failures. Compare sample sizes and wo
 | Release | Eligible | Min | Mean | P50 | P90 | P95 | P99 | Max |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | v4.1.0 | 10,432 | 37.9 | 725.0 | 396.9 | 2,187.7 | 2,205.8 | 2,287.9 | 10,151.6 |
-| v4.2.0 | 220 | 2.3 | 563.7 | 225.3 | 1,136.6 | 2,195.0 | 2,224.5 | 3,243.9 |
+| v4.2.0 | 1,694 | 1.3 | 480.8 | 213.4 | 1,116.1 | 1,136.6 | 2,223.0 | 3,243.9 |
 
 | Release | Under 1 s | Under 3 s | Within 5 s | Over 5 s |
 | --- | --- | --- | --- | --- |
 | v4.1.0 | 6,960 (66.72%) | 10,385 (99.55%) | 10,409 (99.78%) | 23 (0.22%) |
-| v4.2.0 | 161 (73.18%) | 219 (99.55%) | 220 (100.00%) | 0 (0.00%) |
+| v4.2.0 | 1,246 (73.55%) | 1,692 (99.88%) | 1,694 (100.00%) | 0 (0.00%) |
 
 ```mermaid
 xychart-beta
     title "Eligible request P95 by release"
     x-axis ["v4.1.0", "v4.2.0"]
     y-axis "ms" 0 --> 2427
-    bar [2205.8, 2195.0]
+    bar [2205.8, 1136.6]
 ```
 
 ### 2.4 Operation-level performance
@@ -75,9 +75,9 @@ xychart-beta
 | v4.1.0 | Status | 9,992 | 1216 | 19 | 8,757 / 8,776 | 99.78% | 396.1 | 2,205.5 |
 | v4.1.0 | Activation | 1,014 | 182 | 3 | 829 / 832 | 99.64% | 399.4 | 2,200.2 |
 | v4.1.0 | Deactivation | 966 | 142 | 2 | 822 / 824 | 99.76% | 398.6 | 2,199.9 |
-| v4.2.0 | Status | 170 | 12 | 8 | 150 / 158 | 94.94% | 221.0 | 2,187.3 |
-| v4.2.0 | Activation | 34 | 2 | 6 | 26 / 32 | 81.25% | 393.7 | 2,203.1 |
-| v4.2.0 | Deactivation | 32 | 2 | 5 | 25 / 30 | 83.33% | 388.7 | 2,194.6 |
+| v4.2.0 | Status | 1,598 | 12 | 176 | 1,410 / 1,586 | 88.90% | 216.7 | 1,137.0 |
+| v4.2.0 | Activation | 55 | 2 | 9 | 44 / 53 | 83.02% | 359.3 | 2,198.1 |
+| v4.2.0 | Deactivation | 57 | 2 | 9 | 46 / 55 | 83.64% | 392.9 | 2,196.4 |
 
 ### 2.5 Fault isolation, retries and recovery
 
@@ -86,7 +86,7 @@ Offline latency covers operator-confirmed disconnections in the reviewed v4.1.0 
 | Release | Confirmed offline | Offline P50 (ms) | P95 (ms) | Max (ms) | TCP | TLS | Other DNS | Other phases | Unassigned errors |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | v4.1.0 | 1,540 | 2.68 | 3.75 | 69.62 | 22 | 1 | 1 | 0 | 0 |
-| v4.2.0 | 16 | 2.86 | 4.87 | 7.25 | 0 | 0 | 19 | 0 | 0 |
+| v4.2.0 | 16 | 2.86 | 4.87 | 7.25 | 0 | 0 | 194 | 0 | 0 |
 
 | Release | Retry events | Linked events | Recovered requests | Unassigned events |
 | --- | --- | --- | --- | --- |
@@ -100,7 +100,7 @@ Weekly and burst percentiles use successful requests without linked retries. Wee
 | Release | Peak / second | Peak / minute | Error- and retry-free requests | Weekly bins |
 | --- | --- | --- | --- | --- |
 | v4.1.0 | 34 | 104 | 10400 | 8 |
-| v4.2.0 | 34 | 34 | 201 | 0 |
+| v4.2.0 | 34 | 102 | 1500 | 0 |
 
 | Release | Week beginning | Requests | P95 (ms) |
 | --- | --- | --- | --- |
@@ -121,19 +121,19 @@ Weekly and burst percentiles use successful requests without linked retries. Wee
 | v4.1.0 | ≥ 10 | 6,193 | 2,204.5 |
 | v4.1.0 | ≥ 20 | 4,252 | 2,206.1 |
 | v4.1.0 | ≥ 30 | 2,198 | 2,208.1 |
-| v4.2.0 | 1 | 56 | 2,200.1 |
-| v4.2.0 | ≥ 2 | 145 | 2,184.0 |
-| v4.2.0 | ≥ 5 | 122 | 1,139.3 |
-| v4.2.0 | ≥ 10 | 112 | 1,131.4 |
-| v4.2.0 | ≥ 20 | 79 | 1,133.6 |
-| v4.2.0 | ≥ 30 | 60 | 1,133.5 |
+| v4.2.0 | 1 | 112 | 2,197.6 |
+| v4.2.0 | ≥ 2 | 1,388 | 1,137.0 |
+| v4.2.0 | ≥ 5 | 1,309 | 1,136.6 |
+| v4.2.0 | ≥ 10 | 1,189 | 1,137.0 |
+| v4.2.0 | ≥ 20 | 921 | 1,140.5 |
+| v4.2.0 | ≥ 30 | 710 | 1,139.2 |
 
 ### 2.7 Process lifecycle
 
 | Release | Starts | Stops | Restart pairs | Admin requests | Logged error exits | Gap min / mean / max (s) | Total gap (s) | Last start to last event |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | v4.1.0 | 13 | 12 | 12 | 11 | 0 | 2 / 2.33 / 4 | 28 | 25 days, 18:27:43 |
-| v4.2.0 | 1 | 0 | 0 | 0 | 0 | — | — | 1 day, 0:16:38 |
+| v4.2.0 | 1 | 0 | 0 | 0 | 0 | — | — | 1 day, 20:49:43 |
 
 Restart gaps use local timestamps between shutdown completion and the next version record. They cannot establish service readiness or uptime.
 
@@ -144,12 +144,12 @@ Resource triples show median / P95 / maximum. CPU is expressed as a percentage o
 | Release | Samples | Sample span | Weighted CPU % | CPU % | RSS | Go heap | Goroutines |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | v4.1.0 | 0 | — | — | — | — | — | — |
-| v4.2.0 | 1,456 | 1 day, 0:15:00 | 0.0076 | 0.00 / 0.01 / 0.57 | 29.60 / 29.92 / 29.92 | 1.65 / 1.69 / 2.67 | 91 / 91 / 128 |
+| v4.2.0 | 2,689 | 1 day, 20:48:00 | 0.0117 | 0.00 / 0.01 / 0.94 | 29.70 / 30.12 / 30.12 | 1.66 / 1.73 / 3.60 | 91 / 91 / 149 |
 
 | Release | Final RSS | Final heap | Allocation | Final GC cycles | Final GC CPU (s) | Max dropped |
 | --- | --- | --- | --- | --- | --- | --- |
 | v4.1.0 | — | — | — | — | — | — |
-| v4.2.0 | 29.68 | 1.66 | 66.00 | 701 | 2.99 | 0 |
+| v4.2.0 | 29.76 | 1.71 | 235.62 | 1388 | 6.40 | 0 |
 
 | Release | Block start (local) | Samples | Median RSS | Median heap |
 | --- | --- | --- | --- | --- |
@@ -177,7 +177,27 @@ Resource triples show median / P95 / maximum. CPU is expressed as a percentage o
 | v4.2.0 | 2026-12-17 12:58:42 | 60 | 29.68 | 1.67 |
 | v4.2.0 | 2026-12-17 13:58:42 | 60 | 29.50 | 1.66 |
 | v4.2.0 | 2026-12-17 14:58:42 | 60 | 29.74 | 1.66 |
-| v4.2.0 | 2026-12-17 15:58:42 | 16 | 29.68 | 1.66 |
+| v4.2.0 | 2026-12-17 15:58:42 | 60 | 29.52 | 1.67 |
+| v4.2.0 | 2026-12-17 16:58:42 | 60 | 29.66 | 1.67 |
+| v4.2.0 | 2026-12-17 17:58:42 | 60 | 29.72 | 1.67 |
+| v4.2.0 | 2026-12-17 18:58:42 | 60 | 29.73 | 1.67 |
+| v4.2.0 | 2026-12-17 19:58:42 | 60 | 29.88 | 1.67 |
+| v4.2.0 | 2026-12-17 20:58:42 | 60 | 29.90 | 1.67 |
+| v4.2.0 | 2026-12-17 21:58:42 | 60 | 29.86 | 1.67 |
+| v4.2.0 | 2026-12-17 22:58:42 | 60 | 29.84 | 1.67 |
+| v4.2.0 | 2026-12-17 23:58:42 | 60 | 29.92 | 1.67 |
+| v4.2.0 | 2026-12-18 00:58:42 | 60 | 29.92 | 1.67 |
+| v4.2.0 | 2026-12-18 01:58:42 | 60 | 29.92 | 1.67 |
+| v4.2.0 | 2026-12-18 02:58:42 | 60 | 29.92 | 1.67 |
+| v4.2.0 | 2026-12-18 03:58:42 | 60 | 29.92 | 1.67 |
+| v4.2.0 | 2026-12-18 04:58:42 | 60 | 30.04 | 1.66 |
+| v4.2.0 | 2026-12-18 05:58:42 | 60 | 30.12 | 1.66 |
+| v4.2.0 | 2026-12-18 06:58:42 | 60 | 30.12 | 1.66 |
+| v4.2.0 | 2026-12-18 07:58:42 | 60 | 30.12 | 1.66 |
+| v4.2.0 | 2026-12-18 08:58:42 | 60 | 29.83 | 1.68 |
+| v4.2.0 | 2026-12-18 09:58:42 | 60 | 27.52 | 2.03 |
+| v4.2.0 | 2026-12-18 10:58:42 | 60 | 27.08 | 1.69 |
+| v4.2.0 | 2026-12-18 11:58:42 | 49 | 29.62 | 1.69 |
 
 ```mermaid
 xychart-beta
@@ -190,9 +210,9 @@ xychart-beta
 ```mermaid
 xychart-beta
     title "v4.2.0 median RSS by sampling block (latest 12)"
-    x-axis ["12-17 04:58", "12-17 05:58", "12-17 06:58", "12-17 07:58", "12-17 08:58", "12-17 09:58", "12-17 10:58", "12-17 11:58", "12-17 12:58", "12-17 13:58", "12-17 14:58", "12-17 15:58"]
-    y-axis "MiB" 0 --> 33
-    line [29.59, 29.59, 29.59, 29.59, 29.62, 29.71, 29.7, 29.57, 29.68, 29.5, 29.74, 29.68]
+    x-axis ["12-18 00:58", "12-18 01:58", "12-18 02:58", "12-18 03:58", "12-18 04:58", "12-18 05:58", "12-18 06:58", "12-18 07:58", "12-18 08:58", "12-18 09:58", "12-18 10:58", "12-18 11:58"]
+    y-axis "MiB" 0 --> 34
+    line [29.92, 29.92, 29.92, 29.92, 30.04, 30.12, 30.12, 30.12, 29.83, 27.52, 27.08, 29.62]
 ```
 
 <!-- END GENERATED PRODUCTION RESULTS -->
@@ -207,11 +227,11 @@ xychart-beta
 
 | Metadata | Value |
 | --- | --- |
-| Build | `v4.2.0-13-gec9eb2e` |
-| Commit | `ec9eb2e` |
-| Git commit date | 2026-12-17T10:13:10-06:00 |
-| Fuzz started (UTC) | 2026-12-17T18:21:36Z |
-| Fuzz finished (UTC) | 2026-12-17T19:53:22Z |
+| Build | `v4.2.0-16-gbe3a3da` |
+| Commit | `be3a3da` |
+| Git commit date | 2026-12-17T16:54:57-06:00 |
+| Fuzz started (UTC) | 2026-12-18T17:11:31Z |
+| Fuzz finished (UTC) | 2026-12-18T17:54:42Z |
 | Go version | go1.26.12 |
 | OS / architecture | darwin/arm64 |
 | Configured fuzz time | 100s |
@@ -224,12 +244,12 @@ xychart-beta
 | Passed / recorded targets | **24 / 24** |
 | Failed targets | 0 |
 | Incomplete targets | 0 |
-| Reported executions | **141,384,584** |
-| New interesting inputs | 156 |
-| Baseline corpus entries (sum) | 11,027 |
-| Final reported corpus entries (sum) | 11,183 |
+| Reported executions | **139,300,286** |
+| New interesting inputs | 135 |
+| Baseline corpus entries (sum) | 11,183 |
+| Final reported corpus entries (sum) | 11,318 |
 | Targets with progress counters | 24 / 24 |
-| Sum of package test durations | 40 min 13.191 s (24/24 target durations reported) |
+| Sum of package test durations | 40 min 12.245 s (24/24 target durations reported) |
 
 The terminal campaign marker reports successful completion. Counts are the final reported counters per target, not unique inputs or coverage percentages. The duration sum is not an independently measured campaign wall time. A dirty build identifier includes local tracked changes that the commit alone does not identify.
 
@@ -237,22 +257,22 @@ The terminal campaign marker reports successful completion. Counts are the final
 
 | Package | Passed / recorded | Failed | Incomplete | Executions | New interesting |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `internal/updateauth` | 2 / 2 | 0 | 0 | 15,585,631 | 8 |
-| `internal/shelly` | 6 / 6 | 0 | 0 | 22,223,698 | 15 |
-| `internal/fbs` | 2 / 2 | 0 | 0 | 8,448,444 | 3 |
-| `internal/status` | 1 / 1 | 0 | 0 | 6,730,730 | 10 |
-| `internal/configstore` | 1 / 1 | 0 | 0 | 162,697 | 23 |
-| `internal/admin` | 6 / 6 | 0 | 0 | 23,426,158 | 9 |
-| `internal/config` | 4 / 4 | 0 | 0 | 42,364,971 | 86 |
-| `internal/applog` | 2 / 2 | 0 | 0 | 22,442,255 | 2 |
-| **Total** | **24 / 24** | 0 | 0 | **141,384,584** | 156 |
+| `internal/updateauth` | 2 / 2 | 0 | 0 | 16,736,087 | 5 |
+| `internal/shelly` | 6 / 6 | 0 | 0 | 20,807,778 | 18 |
+| `internal/fbs` | 2 / 2 | 0 | 0 | 7,903,820 | 3 |
+| `internal/status` | 1 / 1 | 0 | 0 | 6,166,137 | 7 |
+| `internal/configstore` | 1 / 1 | 0 | 0 | 221,473 | 19 |
+| `internal/admin` | 6 / 6 | 0 | 0 | 22,997,058 | 8 |
+| `internal/config` | 4 / 4 | 0 | 0 | 42,519,352 | 72 |
+| `internal/applog` | 2 / 2 | 0 | 0 | 21,948,581 | 3 |
+| **Total** | **24 / 24** | 0 | 0 | **139,300,286** | 135 |
 
 ```mermaid
 xychart-beta
     title "Reported fuzz executions by package"
     x-axis ["updateauth", "shelly", "fbs", "status", "configstore", "admin", "config", "applog"]
     y-axis "Executions (millions)" 0 --> 45
-    bar [15.586, 22.224, 8.448, 6.731, 0.163, 23.426, 42.365, 22.442]
+    bar [16.736, 20.808, 7.904, 6.166, 0.221, 22.997, 42.519, 21.949]
 ```
 
 Execution volume depends on target cost and target count; it is not a package quality ranking.
@@ -261,30 +281,30 @@ Execution volume depends on target cost and target count; it is not a package qu
 
 | Package | Fuzz target | Baseline corpus | Executions | New interesting | Final reported corpus | Test duration | Result |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| `internal/updateauth` | `FuzzParseSignedChecksum` | 294 | 13,769,196 | 2 | 296 | 100.472 s | PASS |
-| `internal/updateauth` | `FuzzVerifySignedUpdate` | 596 | 1,816,435 | 6 | 602 | 100.442 s | PASS |
-| `internal/shelly` | `FuzzDigestChallenge` | 633 | 3,571,247 | 4 | 637 | 100.697 s | PASS |
-| `internal/shelly` | `FuzzDigestQuotedChallenge` | 111 | 3,817,597 | 1 | 112 | 100.420 s | PASS |
-| `internal/shelly` | `FuzzDecodeSwitchStatus` | 548 | 3,849,293 | 3 | 551 | 100.458 s | PASS |
-| `internal/shelly` | `FuzzShellyHTTPStatus` | 686 | 3,902,505 | 0 | 686 | 100.597 s | PASS |
-| `internal/shelly` | `FuzzShellyRedirectRejection` | 1,179 | 3,258,449 | 5 | 1,184 | 100.710 s | PASS |
-| `internal/shelly` | `FuzzRPCURL` | 186 | 3,824,607 | 2 | 188 | 100.627 s | PASS |
-| `internal/fbs` | `FuzzFBSRequestHandling` | 54 | 4,160,957 | 1 | 55 | 100.483 s | PASS |
-| `internal/fbs` | `FuzzFBSHTTPWire` | 740 | 4,287,487 | 2 | 742 | 100.579 s | PASS |
-| `internal/status` | `FuzzStatusRevisionOrdering` | 219 | 6,730,730 | 10 | 229 | 100.517 s | PASS |
-| `internal/configstore` | `FuzzConfigStoreTransactions` | 262 | 162,697 | 23 | 285 | 100.519 s | PASS |
-| `internal/admin` | `FuzzAdminConfigPut` | 1,085 | 3,769,203 | 4 | 1,089 | 100.626 s | PASS |
-| `internal/admin` | `FuzzAdminPasswordSemantics` | 254 | 4,188,066 | 4 | 258 | 101.323 s | PASS |
-| `internal/admin` | `FuzzAdminRequestProtection` | 706 | 3,673,550 | 0 | 706 | 100.522 s | PASS |
-| `internal/admin` | `FuzzAdminPasswordsAcrossPortChanges` | 239 | 3,912,646 | 0 | 239 | 100.483 s | PASS |
-| `internal/admin` | `FuzzAdminPasswordsOnPortReuse` | 224 | 4,136,289 | 1 | 225 | 100.440 s | PASS |
-| `internal/admin` | `FuzzAdminConfigGetOmitsPasswords` | 29 | 3,746,404 | 0 | 29 | 100.431 s | PASS |
-| `internal/config` | `FuzzConfigValidation` | 437 | 10,072,336 | 3 | 440 | 100.444 s | PASS |
-| `internal/config` | `FuzzConfigValidateTool` | 366 | 9,977,878 | 0 | 366 | 100.453 s | PASS |
-| `internal/config` | `FuzzConfigCloneIsolation` | 3 | 12,932,239 | 0 | 3 | 100.363 s | PASS |
-| `internal/config` | `FuzzConfigYAMLLoad` | 2,115 | 9,382,518 | 83 | 2,198 | 100.775 s | PASS |
-| `internal/applog` | `FuzzTruncateLogRecord` | 5 | 21,842,728 | 0 | 5 | 100.402 s | PASS |
-| `internal/applog` | `FuzzLogArchiveWriteExport` | 56 | 599,527 | 2 | 58 | 100.408 s | PASS |
+| `internal/updateauth` | `FuzzParseSignedChecksum` | 296 | 14,903,492 | 0 | 296 | 100.744 s | PASS |
+| `internal/updateauth` | `FuzzVerifySignedUpdate` | 602 | 1,832,595 | 5 | 607 | 100.468 s | PASS |
+| `internal/shelly` | `FuzzDigestChallenge` | 637 | 3,355,072 | 8 | 645 | 100.557 s | PASS |
+| `internal/shelly` | `FuzzDigestQuotedChallenge` | 112 | 3,786,160 | 0 | 112 | 100.463 s | PASS |
+| `internal/shelly` | `FuzzDecodeSwitchStatus` | 551 | 4,003,205 | 3 | 554 | 100.524 s | PASS |
+| `internal/shelly` | `FuzzShellyHTTPStatus` | 686 | 3,436,648 | 3 | 689 | 100.620 s | PASS |
+| `internal/shelly` | `FuzzShellyRedirectRejection` | 1,184 | 2,630,553 | 4 | 1,188 | 100.745 s | PASS |
+| `internal/shelly` | `FuzzRPCURL` | 188 | 3,596,140 | 0 | 188 | 100.448 s | PASS |
+| `internal/fbs` | `FuzzFBSRequestHandling` | 55 | 4,140,243 | 0 | 55 | 100.474 s | PASS |
+| `internal/fbs` | `FuzzFBSHTTPWire` | 742 | 3,763,577 | 3 | 745 | 100.544 s | PASS |
+| `internal/status` | `FuzzStatusRevisionOrdering` | 229 | 6,166,137 | 7 | 236 | 100.423 s | PASS |
+| `internal/configstore` | `FuzzConfigStoreTransactions` | 285 | 221,473 | 19 | 304 | 100.521 s | PASS |
+| `internal/admin` | `FuzzAdminConfigPut` | 1,089 | 3,554,855 | 5 | 1,094 | 100.627 s | PASS |
+| `internal/admin` | `FuzzAdminPasswordSemantics` | 258 | 4,058,849 | 1 | 259 | 100.488 s | PASS |
+| `internal/admin` | `FuzzAdminRequestProtection` | 706 | 3,842,599 | 0 | 706 | 100.532 s | PASS |
+| `internal/admin` | `FuzzAdminPasswordsAcrossPortChanges` | 239 | 3,877,276 | 1 | 240 | 100.511 s | PASS |
+| `internal/admin` | `FuzzAdminPasswordsOnPortReuse` | 225 | 3,995,633 | 1 | 226 | 100.462 s | PASS |
+| `internal/admin` | `FuzzAdminConfigGetOmitsPasswords` | 29 | 3,667,846 | 0 | 29 | 100.432 s | PASS |
+| `internal/config` | `FuzzConfigValidation` | 440 | 10,301,199 | 2 | 442 | 100.461 s | PASS |
+| `internal/config` | `FuzzConfigValidateTool` | 366 | 9,697,877 | 3 | 369 | 100.413 s | PASS |
+| `internal/config` | `FuzzConfigCloneIsolation` | 3 | 12,550,284 | 0 | 3 | 100.350 s | PASS |
+| `internal/config` | `FuzzConfigYAMLLoad` | 2,198 | 9,969,992 | 67 | 2,265 | 100.725 s | PASS |
+| `internal/applog` | `FuzzTruncateLogRecord` | 5 | 21,384,831 | 0 | 5 | 100.315 s | PASS |
+| `internal/applog` | `FuzzLogArchiveWriteExport` | 58 | 563,750 | 3 | 61 | 100.398 s | PASS |
 
 PASS requires an explicit PASS, a matching successful package result, completed baseline coverage gathering and a progress counter. FAIL and INCOMPLETE remain distinct. This section reflects the latest transcript; it does not certify untested behavior.
 
