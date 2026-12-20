@@ -235,34 +235,65 @@ Review both values before building a deployment and verify the effective firewal
 
 Release integrity is intentionally split across build, publication, and deployed-update trust boundaries.
 
-```text
-source commit on main
-        |
-        v
-pinned reusable trusted builder
-        |
-        +-> validated release binaries + SHA-256 files
-        |
-        +-> SLSA v1 provenance via GitHub OIDC/Sigstore
-                    |
-                    v
-publish job re-verifies provenance
-        |
-        +-> Ed25519-signs each authenticated .sha256 file
-        |
-        +-> verifies the embedded updater public key
-        |
-        +-> creates and locally verifies a GPG-signed tag
-                    |
-                    v
-immutable GitHub Release
-        |
-        +-> release attestation
-        +-> exact asset attestation verification
-                    |
-                    v
-installed gateway verifies .sha256.sig
-before trusting an update checksum
+```mermaid
+---
+config:
+  flowchart:
+    wrappingWidth: 300
+    nodeSpacing: 40
+    rankSpacing: 40
+    padding: 15
+    curve: basis
+    useMaxWidth: true
+  themeVariables:
+    fontSize: 15px
+    fontFamily: Arial, sans-serif
+---
+flowchart TD
+    A["Source commit on main"]
+    B["Pinned reusable trusted builder"]
+    C["Validated release binaries<br/>and SHA-256 files"]
+    D["SLSA v1 provenance<br/>via GitHub OIDC / Sigstore"]
+    E["Publish job re-verifies provenance"]
+    F["Ed25519-signs each<br/>authenticated .sha256 file"]
+    G["Verifies the embedded<br/>updater public key"]
+    H["Creates and locally verifies<br/>a GPG-signed tag"]
+    I["Immutable GitHub Release"]
+    J["Release attestation"]
+    K["Exact asset attestation verification"]
+    L["Installed gateway verifies .sha256.sig<br/>before trusting an update checksum"]
+
+    A --> B
+    B --> C
+    B --> D
+    C --> E
+    D --> E
+    E --> F
+    E --> G
+    E --> H
+    F --> I
+    G --> I
+    H --> I
+    I --> J
+    I --> K
+    J --> L
+    K --> L
+
+    classDef source fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
+    classDef build fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
+    classDef verify fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
+    classDef sign fill:#e0e7ff,stroke:#4f46e5,stroke-width:1.5px,color:#312e81
+    classDef release fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
+    classDef gateway fill:#ccfbf1,stroke:#0f766e,stroke-width:1.5px,color:#134e4a
+
+    class A source
+    class B,C,D build
+    class E verify
+    class F,G,H sign
+    class I,J,K release
+    class L gateway
+
+    linkStyle default stroke:#64748b,stroke-width:2px
 ```
 
 Important trust properties:
