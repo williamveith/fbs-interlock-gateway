@@ -159,6 +159,11 @@ func (g *Gateway) RunVersion(ctx context.Context, version string) error {
 		return abort(nil)
 	}
 
+	return serveListeners(runCtx, cancel, listeners, restartRequested, enabledCount, adminAddr)
+}
+
+// serveListeners owns the bound sockets until every server has stopped.
+func serveListeners(runCtx context.Context, cancel context.CancelFunc, listeners []*httpserver.Bound, restartRequested <-chan struct{}, enabledCount int, adminAddr string) error {
 	errCh := make(chan error, len(listeners))
 	var wg sync.WaitGroup
 	for _, l := range listeners {
@@ -172,7 +177,7 @@ func (g *Gateway) RunVersion(ctx context.Context, version string) error {
 
 	var runErr error
 	select {
-	case <-ctx.Done():
+	case <-runCtx.Done():
 		log.Println("shutdown requested")
 	case <-restartRequested:
 		log.Println("restart requested from admin UI")

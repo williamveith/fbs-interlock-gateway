@@ -10,6 +10,8 @@ config.yaml.bak
 *.lock
 *.patch
 diff.txt
+__pycache__
 *.log
 !sanitized-*.log
 !docs/validation/logs/logs-fuzzing.log
+!docs/validation/logs/logs-mutation.log

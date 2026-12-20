@@ -21,6 +21,5 @@ func residentBytes(ctx context.Context) (uint64, bool) {
 	if err != nil {
 		return 0, false
 	}
-	kib, err := strconv.ParseUint(strings.TrimSpace(string(out)), 10, 64)
-	return kib * 1024, err == nil
+	return parseRSS(strings.TrimSpace(string(out)), 1024)
 }

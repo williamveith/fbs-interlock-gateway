@@ -116,6 +116,11 @@ func TestShutdownWithActiveRequest(t *testing.T) {
 				if mode != "graceful" && !errors.Is(err, context.DeadlineExceeded) {
 					t.Fatalf("lost graceful shutdown timeout: %v", err)
 				}
+				// A responsive handler drained after forced cancellation. Only the
+				// graceful timeout should be reported, with no close or drain error.
+				if mode == "forced" && err.Error() != context.DeadlineExceeded.Error() {
+					t.Fatalf("unexpected additional shutdown error: %v", err)
+				}
 				if mode == "unresponsive" {
 					if !strings.Contains(err.Error(), "handlers did not exit") {
 						t.Fatalf("missing forced drain error: %v", err)
@@ -143,5 +148,40 @@ func TestRunReturnsBindErrorWithoutCancellation(t *testing.T) {
 	defer cancel()
 	if _, err := Bind(ctx, &http.Server{Addr: listener.Addr().String()}); err == nil || ctx.Err() != nil {
 		t.Fatalf("expected immediate bind failure, got %v (context: %v)", err, ctx.Err())
+	}
+}
+
+func TestBoundServeCleanup(t *testing.T) {
+	if shutdownTimeout != 3*time.Second || forcedDrainTimeout != time.Second {
+		t.Fatalf("shutdown budgets: %v, %v", shutdownTimeout, forcedDrainTimeout)
+	}
+	failed := errors.New("cleanup failed")
+	for _, tc := range []struct {
+		name string
+		hook bool
+		want error
+	}{
+		{"without hook", false, nil}, {"successful hook", true, nil}, {"failed hook", true, failed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := &http.Server{Addr: "127.0.0.1:0"}
+			b, err := Bind(t.Context(), srv)
+			if err != nil {
+				t.Fatal(err)
+			}
+			calls := 0
+			if tc.hook {
+				b.AfterServe = func() error { calls++; return tc.want }
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			err = b.Serve(ctx)
+			if !errors.Is(err, tc.want) || (tc.hook && calls != 1) {
+				t.Fatalf("Serve returned %v, cleanup called %d times", err, calls)
+			}
+			if tc.want != nil && !strings.Contains(err.Error(), srv.Addr) {
+				t.Fatalf("missing listener address: %v", err)
+			}
+		})
 	}
 }

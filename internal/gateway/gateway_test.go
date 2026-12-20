@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/williamveith/fbs-interlock-gateway/internal/config"
 	"github.com/williamveith/fbs-interlock-gateway/internal/configstore"
@@ -307,7 +308,9 @@ func TestRunRejectsInvalidEnabledTool(t *testing.T) {
 
 	gateway := New(cfg, "/tmp/config.yaml", "")
 
-	err := gateway.Run(context.Background())
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	err := gateway.Run(ctx)
 	if err == nil {
 		t.Fatal("expected Run to reject invalid enabled tool")
 	}
@@ -440,7 +443,9 @@ func TestRunReturnsTLSInitializationError(t *testing.T) {
 
 	gateway := New(cfg, "/tmp/config.yaml", "")
 
-	err := gateway.Run(context.Background())
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	err := gateway.Run(ctx)
 	if err == nil {
 		t.Fatal("expected TLS initialization error")
 	}
@@ -470,7 +475,9 @@ func TestRunRejectsHTTPSWithoutTLSPaths(t *testing.T) {
 
 	gateway := New(cfg, "/tmp/config.yaml", "")
 
-	err := gateway.Run(context.Background())
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	err := gateway.Run(ctx)
 	if err == nil {
 		t.Fatal("expected missing TLS configuration to be rejected")
 	}

@@ -1500,6 +1500,8 @@ and software validation results.
 | Fuzz targets passed | 24 / 24 (PASS) |
 | Reported fuzz executions | 139,300,286 |
 | New interesting fuzz inputs | 135 |
+| Mutation test efficacy | 775 / 775 (100.00%) |
+| Mutator coverage | 775 / 775 (100.00%) |
 
 <!-- VALIDATION_SUMMARY_END -->
 

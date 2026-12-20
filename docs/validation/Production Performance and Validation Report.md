@@ -1,6 +1,6 @@
 # Production Performance and Validation Report
 
-This is a cumulative validation record for the FBS Interlock Gateway. Production results are organized by release in expandable tables, and automated fuzz-testing results are reported separately by campaign. The observations are based on actual facility use and the recorded results of automated tests.
+This is a cumulative validation record for the FBS Interlock Gateway. Production results are organized by release in expandable tables, and separate sections summarize fuzzing and mutation testing. The observations are based on actual facility use and the recorded results of automated tests.
 
 ## 1. Summary
 
@@ -16,6 +16,8 @@ This is a cumulative validation record for the FBS Interlock Gateway. Production
 | Fuzz targets passed | 24 / 24 (PASS) |
 | Reported fuzz executions | 139,300,286 |
 | New interesting fuzz inputs | 135 |
+| Mutation test efficacy | 775 / 775 (100.00%) |
+| Mutator coverage | 775 / 775 (100.00%) |
 
 Production records extend through December 18, 2026. The extended v4.1.0 window demonstrates consistent response behavior over approximately 53 days. The shorter v4.2.0 window adds explicit request outcomes and resource telemetry. Fuzzing provides complementary evidence about exercised software behaviors under generated inputs but is not a production workload measurement.
 
@@ -310,7 +312,76 @@ PASS requires an explicit PASS, a matching successful package result, completed 
 
 <!-- END GENERATED FUZZ RESULTS -->
 
-## 4. Measurement methodology and limitations
+## 4. Automated mutation testing
+
+Gremlins makes individual changes to Go code and runs the tests against each change. The tables summarize the [latest completed run](logs/logs-mutation.log).
+
+<!-- BEGIN GENERATED MUTATION RESULTS -->
+
+### 4.1 Mutation testing results
+
+| Metric | Result |
+| --- | ---: |
+| Duration | 4 minutes 2 seconds |
+| Packages | 13 |
+| Started (UTC) | 2026-12-20T08:36:51Z |
+| Finished (UTC) | 2026-12-20T08:41:07Z |
+| Exit status | 0 |
+| Version | v4.3.0-6-g83a5670-dirty |
+| Commit | 83a5670 |
+| Commit date | 2026-12-19T19:45:20-06:00 |
+| Go version | go1.27.0 darwin/arm64 |
+| Mutation test efficacy | 775 / 775 (100.00%) |
+| Mutator coverage | 775 / 775 (100.00%) |
+| Killed | 775 |
+| Lived | 0 |
+| Not covered | 0 |
+| Timed out | 0 |
+| Run timed out | 0 |
+| Not viable | 0 |
+| Skipped | 0 |
+| Errored | 0 |
+
+### 4.2 Results by package
+
+| Package | Killed | Lived | Not covered |
+| --- | ---: | ---: | ---: |
+| `cmd/fbs-interlock-gateway` | 53 | 0 | 0 |
+| `internal/admin` | 109 | 0 | 0 |
+| `internal/applog` | 136 | 0 | 0 |
+| `internal/config` | 63 | 0 | 0 |
+| `internal/configstore` | 67 | 0 | 0 |
+| `internal/fbs` | 23 | 0 | 0 |
+| `internal/gateway` | 21 | 0 | 0 |
+| `internal/httpserver` | 8 | 0 | 0 |
+| `internal/process` | 7 | 0 | 0 |
+| `internal/shelly` | 251 | 0 | 0 |
+| `internal/status` | 4 | 0 | 0 |
+| `internal/testutil` | 10 | 0 | 0 |
+| `internal/updateauth` | 23 | 0 | 0 |
+| **Total** | 775 | 0 | 0 |
+
+### 4.3 Results by mutation operator
+
+| Operator | Killed | Lived | Not covered |
+| --- | ---: | ---: | ---: |
+| `ARITHMETIC_BASE` | 53 | 0 | 0 |
+| `CONDITIONALS_BOUNDARY` | 62 | 0 | 0 |
+| `CONDITIONALS_NEGATION` | 504 | 0 | 0 |
+| `INCREMENT_DECREMENT` | 14 | 0 | 0 |
+| `INVERT_ASSIGNMENTS` | 6 | 0 | 0 |
+| `INVERT_LOGICAL` | 121 | 0 | 0 |
+| `INVERT_NEGATIVES` | 5 | 0 | 0 |
+| `REMOVE_SELF_ASSIGNMENTS` | 10 | 0 | 0 |
+| **Total** | 775 | 0 | 0 |
+
+### 4.4 Surviving mutations
+
+No mutations survived.
+
+<!-- END GENERATED MUTATION RESULTS -->
+
+## 5. Measurement methodology and limitations
 
 ### Production
 
@@ -338,11 +409,18 @@ All legacy terminal errors (1,564) were matched to an individual request. The pr
 - The sum of reported Go package test durations is not an independently measured end-to-end campaign wall-clock duration.
 - A passing fuzzing campaign supports tested behavior under generated inputs; it cannot exclude vulnerabilities, earlier failures, unexercised code paths or failures outside the test harness.
 
-## 5. Updating this report
+### Mutation testing
+
+- A killed mutant caused a test failure. A live mutant passed the tests. An uncovered mutant was outside the exercised code.
+- Test efficacy measures the share of assessed mutants killed by the tests. Mutator coverage measures the share reached by the tests. Both ratios use the denominators reported by Gremlins.
+- Timeouts, skipped mutations, nonviable mutations and errors appear separately. A perfect score applies only to the mutations evaluated in that run.
+
+## 6. Updating this report
 
 - Keep the report at `docs/validation/Production Performance and Validation Report.md` and the logs under `docs/validation/logs/`.
 - For each newly released build, add its sanitized log in the source table and append release rows to the applicable production tables. For an extended log from the same build, update its existing figures rather than recounting overlapping records. Segment multiple builds within a release-tag log before aggregation if relevant.
 - Append operation, weekly, or sampling-block rows only when those measurements exist. Mark unavailable metrics explicitly. Update Mermaid charts from their associated tables; the tables remain the exact readable data source if a renderer does not support Mermaid.
 - Update the fuzzing campaign table with each recorded test campaign; retain its build/commit, date, command parameters, target counts, execution counts, outcome and source-log link when available. The target detail table reports the supplied campaign.
 - Recompute percentiles using the complete deduplicated records rather than averaging previous percentiles, and preserve the original logs for auditability.
-
+- With Gremlins on your PATH, run `make mutation` from the repository root. A successful run replaces `docs/validation/logs/logs-mutation.log`, refreshes section 4 and synchronizes the summary in this report and the README.
+- Use `make mutation-run` for terminal output only, `make mutation-report` to rebuild from the saved log, or `make mutation-check` to check for stale results without running Gremlins.
