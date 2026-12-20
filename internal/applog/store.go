@@ -7,7 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -166,9 +166,10 @@ func (s *Store) Write(p []byte) (int, error) {
 	}
 
 	day := now.UTC().Format("2006-01-02")
+	// validateOptions ensures a truncated record fits in an empty file.
 	needsRotation := s.file == nil ||
 		s.currentDay != day ||
-		(s.currentSize > 0 && s.currentSize+int64(len(data)) > s.opts.MaxFileBytes)
+		s.currentSize+int64(len(data)) > s.opts.MaxFileBytes
 
 	if needsRotation {
 		if err := s.rotateLocked(now); err != nil {
@@ -180,11 +181,9 @@ func (s *Store) Write(p []byte) (int, error) {
 		}
 	}
 
+	// os.File.Write guarantees a non-nil error on short writes.
 	written, err := s.file.Write(data)
-	if err != nil || written != len(data) {
-		if err == nil {
-			err = io.ErrShortWrite
-		}
+	if err != nil {
 		s.disableWritesLocked()
 		s.mu.Unlock()
 		s.archiveMu.RUnlock()
@@ -217,10 +216,7 @@ func truncateRecord(p []byte, maxBytes int) []byte {
 	}
 
 	marker := []byte(truncationMarker)
-	if maxBytes <= len(marker) {
-		return marker[:maxBytes]
-	}
-
+	marker = marker[:min(maxBytes, len(marker))]
 	result := make([]byte, 0, maxBytes)
 	result = append(result, p[:maxBytes-len(marker)]...)
 	result = append(result, marker...)
@@ -283,7 +279,7 @@ func (s *Store) rotateLocked(now time.Time) error {
 }
 
 func (s *Store) createLogFileLocked(now time.Time) (*os.File, string, error) {
-	for attempts := 0; attempts < 1000; attempts++ {
+	for range 1000 {
 		s.fileSequence++
 		name := fmt.Sprintf(
 			"log-%s-%d-%06d.log",
@@ -401,6 +397,10 @@ func (s *Store) ExportFilename(now time.Time) string {
 	)
 }
 
+func (opts Options) retentionCutoffs(now time.Time) (expiredBefore, preferredBefore time.Time) {
+	return now.Add(-opts.MaxAge), now.Add(-opts.PreferredMinAge)
+}
+
 func (s *Store) cleanup() error {
 	s.archiveMu.Lock()
 	defer s.archiveMu.Unlock()
@@ -414,8 +414,7 @@ func (s *Store) cleanup() error {
 		return err
 	}
 
-	now := time.Now()
-	maxAgeCutoff := now.Add(-s.opts.MaxAge)
+	maxAgeCutoff, preferredCutoff := s.opts.retentionCutoffs(time.Now())
 
 	for _, file := range files {
 		if file.path == currentPath || !file.modTime.Before(maxAgeCutoff) {
@@ -435,32 +434,23 @@ func (s *Store) cleanup() error {
 	for _, file := range files {
 		total += file.size
 	}
-	if total <= s.opts.MaxTotalBytes {
-		return nil
-	}
+	// The two passes select disjoint sets of files. No removed-path map is needed.
 
-	preferredCutoff := now.Add(-s.opts.PreferredMinAge)
-	removed := make(map[string]bool)
-
-	for _, preserveRecent := range []bool{true, false} {
+	for _, pruneOlder := range []bool{true, false} {
 		for _, file := range files {
 			if total <= s.opts.MaxTotalBytes {
 				return nil
 			}
-			if file.path == currentPath || removed[file.path] {
+			if file.path == currentPath {
 				continue
 			}
-			if preserveRecent && !file.modTime.Before(preferredCutoff) {
-				continue
-			}
-			if !preserveRecent && file.modTime.Before(preferredCutoff) {
+			if file.modTime.Before(preferredCutoff) != pruneOlder {
 				continue
 			}
 
 			if err := os.Remove(file.path); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return fmt.Errorf("remove oversized application log %q: %w", file.name, err)
 			}
-			removed[file.path] = true
 			total -= file.size
 		}
 	}
@@ -486,7 +476,7 @@ func (s *Store) listLogFiles() ([]logFileInfo, error) {
 	for _, entry := range entries {
 		// Do not follow symlinks during export/retention discovery. These
 		// directory entries are not archive files, even if named log-*.log.
-		if entry.IsDir() || entry.Type()&os.ModeSymlink != 0 || !isManagedLogName(entry.Name()) {
+		if !isArchiveEntry(entry) {
 			continue
 		}
 
@@ -506,14 +496,17 @@ func (s *Store) listLogFiles() ([]logFileInfo, error) {
 		})
 	}
 
-	sort.Slice(files, func(i, j int) bool {
-		if files[i].modTime.Equal(files[j].modTime) {
-			return files[i].name < files[j].name
+	slices.SortFunc(files, func(a, b logFileInfo) int {
+		if order := a.modTime.Compare(b.modTime); order != 0 {
+			return order
 		}
-		return files[i].modTime.Before(files[j].modTime)
+		return strings.Compare(a.name, b.name)
 	})
-
 	return files, nil
+}
+
+func isArchiveEntry(entry os.DirEntry) bool {
+	return entry.Type().IsRegular() && isManagedLogName(entry.Name())
 }
 
 func isManagedLogName(name string) bool {

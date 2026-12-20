@@ -2,7 +2,7 @@
 title: "FBS Interlock Gateway"
 subtitle: "Project Overview and Operations Reference"
 author: "William Veith"
-date: "2026-12-17"
+date: "2026-12-20"
 lang: en-US
 ---
 
@@ -1500,6 +1500,8 @@ and software validation results.
 | Fuzz targets passed | 24 / 24 (PASS) |
 | Reported fuzz executions | 139,300,286 |
 | New interesting fuzz inputs | 135 |
+| Mutation test efficacy | 774 / 774 (100.00%) |
+| Mutator coverage | 774 / 774 (100.00%) |
 
 <!-- VALIDATION_SUMMARY_END -->
 

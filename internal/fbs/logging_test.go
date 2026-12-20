@@ -119,8 +119,12 @@ func TestPanicAndWriteErrorsDoNotLogDetails(t *testing.T) {
 	if w.Body.String() != string(fbsOff) {
 		t.Fatal("missing panic fallback")
 	}
+	if strings.Contains(logs.String(), "sensitive") || !strings.Contains(logs.String(), "failure=panic write_failed=false") {
+		t.Fatalf("unexpected panic fallback log: %s", logs.String())
+	}
+	logs.Reset()
 	handler.ServeHTTP(failedWriter{httptest.NewRecorder()}, httptest.NewRequest("GET", "/status", nil))
-	if strings.Contains(logs.String(), "sensitive") || !strings.Contains(logs.String(), "failure=panic") || !strings.Contains(logs.String(), "write_failed=true") {
+	if strings.Contains(logs.String(), "sensitive") || !strings.Contains(logs.String(), "write_failed=true") {
 		t.Fatal("unsafe or incomplete failure log")
 	}
 }

@@ -39,10 +39,11 @@ func captureStdout(t *testing.T, run func()) string {
 func TestVersionDoesNotInitializeGateway(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv(dbPathEnv, filepath.Join(dir, "gateway.sqlite3"))
-	args := os.Args
-	defer func() { os.Args = args }()
-	os.Args = []string{"fbs-interlock-gateway", "-version"}
-	got := captureStdout(t, main)
+	got := captureStdout(t, func() {
+		if code := runCLI([]string{"fbs-interlock-gateway", "-version"}); code != 0 {
+			t.Fatalf("version exit = %d", code)
+		}
+	})
 	want := fmt.Sprintf("fbs-interlock-gateway version=%s commit=%s date=%s\n", version, commit, date)
 	if got != want {
 		t.Fatalf("unexpected version output %q", got)
@@ -69,6 +70,8 @@ func TestRuntimeDatabasePrecedence(t *testing.T) {
 }
 
 func TestConfigCommandRedactionAndPrivateExport(t *testing.T) {
+	// Keep stray export files isolated even if stdout routing regresses.
+	t.Chdir(t.TempDir())
 	dir := t.TempDir()
 	db := filepath.Join(dir, "gateway.sqlite3")
 	input := filepath.Join(dir, "input.yaml")
@@ -212,7 +215,7 @@ tools: []
 	defer log.SetOutput(log.Writer())
 	log.SetOutput(&primary)
 	args := []string{"-db", db, "-config", path}
-	if err := runGateway(args); !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), "initialize Shelly client") {
+	if err := runGateway(args); !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), "initialize Shelly client") || strings.Contains(err.Error(), "close configuration database") {
 		t.Fatalf("unexpected startup result: %v", err)
 	}
 	if log.Writer() != &primary {
@@ -360,5 +363,41 @@ func TestImportPreflightPreservesDatabaseAndMirrors(t *testing.T) {
 	}
 	if cfg, err := store.Load(); err != nil || len(cfg.Tools) != 0 {
 		t.Fatalf("explicit empty fleet was not committed: %v", err)
+	}
+}
+
+func TestConfigDispatchAndStorageErrors(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "db")
+	input := filepath.Join(dir, "input.yaml")
+	if err := os.WriteFile(input, []byte("tools: []\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := runCLI([]string{"gateway", "config", "import", "-input", input, "-db", db}); code != 0 {
+		t.Fatalf("import exit %d", code)
+	}
+	if err := runConfigImport([]string{"-input", input, "-db", filepath.Join(input, "db")}); err == nil || !strings.Contains(err.Error(), "open configuration database") {
+		t.Fatalf("import: %v", err)
+	}
+	if err := writePrivateAtomic(filepath.Join(input, "output"), nil); err == nil || !strings.Contains(err.Error(), "create output directory") {
+		t.Fatalf("export: %v", err)
+	}
+	s, err := configstore.Open(db, configstore.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, imported, err := loadOrMigrate(s, input); err == nil || imported || !strings.Contains(err.Error(), "load configuration database") {
+		t.Fatalf("imported=%v, error=%v", imported, err)
+	}
+}
+
+func TestRejectUnknownCommandFlags(t *testing.T) {
+	for name, run := range map[string]func([]string) error{"gateway": runGateway, "import": runConfigImport, "export": runConfigExport} {
+		if err := run([]string{"-unknown"}); err == nil || !strings.Contains(err.Error(), "flag provided but not defined") {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

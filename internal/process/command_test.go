@@ -77,3 +77,16 @@ func TestKillPortCommand(t *testing.T) {
 		t.Fatalf("lost command failure or port: %v", err)
 	}
 }
+
+func TestListenerCommandPlatforms(t *testing.T) {
+	for _, tc := range []struct{ platform, name, options, filter string }{
+		{"windows", "powershell", "-NoProfile -NonInteractive -Command", "-LocalPort 12345 -State Listen "},
+		{"darwin", "bash", "-c", "tcp:12345 -sTCP:LISTEN "},
+		{"linux", "bash", "-c", "tcp:12345 -sTCP:LISTEN "},
+	} {
+		args := listenerCommand(tc.platform, 12345).Args
+		if strings.Join(args[:len(args)-1], " ") != tc.name+" "+tc.options || !strings.Contains(args[len(args)-1], tc.filter) {
+			t.Errorf("%s: unexpected command %q", tc.platform, args)
+		}
+	}
+}

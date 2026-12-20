@@ -148,11 +148,8 @@ func newClient(
 	}
 
 	transport := &http.Transport{
-		Proxy: http.ProxyFromEnvironment,
-		DialContext: (&net.Dialer{
-			Timeout:   phaseTimeout(timeout, maxDialTimeout),
-			KeepAlive: 30 * time.Second,
-		}).DialContext,
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           newDialer(timeout).DialContext,
 		ForceAttemptHTTP2:     false,
 		MaxIdleConns:          256,
 		MaxIdleConnsPerHost:   2,
@@ -775,7 +772,7 @@ func (c *Client) doUnauthenticatedGET(
 	ctx context.Context,
 	requestURL string,
 ) (*http.Response, error) {
-	for attempt := 0; attempt < 2; attempt++ {
+	for attempt := range 2 {
 		resp, err := c.sendGET(ctx, requestURL, "")
 		if err != nil {
 			return nil, err
@@ -805,7 +802,7 @@ func (c *Client) doAuthenticatedGETLocked(
 	authenticationFailures := 0
 	throttleRetried := false
 
-	for attempt := 0; attempt < maxAuthenticationAttempts; attempt++ {
+	for range maxAuthenticationAttempts {
 		if state.session != nil && state.session.expired(time.Now()) {
 			state.session = nil
 		}
@@ -1018,11 +1015,8 @@ func (c *Client) withRequestTimeout(ctx context.Context) (context.Context, conte
 	return context.WithTimeout(ctx, c.requestTimeout)
 }
 
-func phaseTimeout(total time.Duration, maximum time.Duration) time.Duration {
-	if total < maximum {
-		return total
-	}
-	return maximum
+func newDialer(timeout time.Duration) *net.Dialer {
+	return &net.Dialer{Timeout: min(timeout, maxDialTimeout), KeepAlive: 30 * time.Second}
 }
 
 func deviceKey(tool config.Tool) string {
