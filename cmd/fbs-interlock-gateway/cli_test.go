@@ -365,3 +365,39 @@ func TestImportPreflightPreservesDatabaseAndMirrors(t *testing.T) {
 		t.Fatalf("explicit empty fleet was not committed: %v", err)
 	}
 }
+
+func TestConfigDispatchAndStorageErrors(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "db")
+	input := filepath.Join(dir, "input.yaml")
+	if err := os.WriteFile(input, []byte("tools: []\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := runCLI([]string{"gateway", "config", "import", "-input", input, "-db", db}); code != 0 {
+		t.Fatalf("import exit %d", code)
+	}
+	if err := runConfigImport([]string{"-input", input, "-db", filepath.Join(input, "db")}); err == nil || !strings.Contains(err.Error(), "open configuration database") {
+		t.Fatalf("import: %v", err)
+	}
+	if err := writePrivateAtomic(filepath.Join(input, "output"), nil); err == nil || !strings.Contains(err.Error(), "create output directory") {
+		t.Fatalf("export: %v", err)
+	}
+	s, err := configstore.Open(db, configstore.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, imported, err := loadOrMigrate(s, input); err == nil || imported || !strings.Contains(err.Error(), "load configuration database") {
+		t.Fatalf("imported=%v, error=%v", imported, err)
+	}
+}
+
+func TestRejectUnknownCommandFlags(t *testing.T) {
+	for name, run := range map[string]func([]string) error{"gateway": runGateway, "import": runConfigImport, "export": runConfigExport} {
+		if err := run([]string{"-unknown"}); err == nil || !strings.Contains(err.Error(), "flag provided but not defined") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

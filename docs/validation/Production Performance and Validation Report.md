@@ -16,8 +16,8 @@ This is a cumulative validation record for the FBS Interlock Gateway. Production
 | Fuzz targets passed | 24 / 24 (PASS) |
 | Reported fuzz executions | 139,300,286 |
 | New interesting fuzz inputs | 135 |
-| Mutation test efficacy | 775 / 775 (100.00%) |
-| Mutator coverage | 775 / 775 (100.00%) |
+| Mutation test efficacy | 774 / 774 (100.00%) |
+| Mutator coverage | 774 / 774 (100.00%) |
 
 Production records extend through December 18, 2026. The extended v4.1.0 window demonstrates consistent response behavior over approximately 53 days. The shorter v4.2.0 window adds explicit request outcomes and resource telemetry. Fuzzing provides complementary evidence about exercised software behaviors under generated inputs but is not a production workload measurement.
 
@@ -322,58 +322,58 @@ Gremlins makes individual changes to Go code and runs the tests against each cha
 
 | Metric | Result |
 | --- | ---: |
-| Duration | 4 minutes 2 seconds |
+| Duration | 3 minutes 34 seconds |
 | Packages | 13 |
-| Started (UTC) | 2026-12-20T08:36:51Z |
-| Finished (UTC) | 2026-12-20T08:41:07Z |
+| Started (UTC) | 2026-12-20T09:00:20Z |
+| Finished (UTC) | 2026-12-20T09:04:00Z |
 | Exit status | 0 |
-| Version | v4.3.0-6-g83a5670-dirty |
-| Commit | 83a5670 |
-| Commit date | 2026-12-19T19:45:20-06:00 |
+| Version | v4.3.0-7-gff4ce36-dirty |
+| Commit | ff4ce36 |
+| Commit date | 2026-12-20T02:43:54-06:00 |
 | Go version | go1.27.0 darwin/arm64 |
-| Mutation test efficacy | 775 / 775 (100.00%) |
-| Mutator coverage | 775 / 775 (100.00%) |
-| Killed | 775 |
+| Mutation test efficacy | 774 / 774 (100.00%) |
+| Mutator coverage | 774 / 774 (100.00%) |
+| Killed | 774 |
 | Lived | 0 |
 | Not covered | 0 |
 | Timed out | 0 |
-| Run timed out | 0 |
+| Run timed out | 1 |
 | Not viable | 0 |
 | Skipped | 0 |
 | Errored | 0 |
 
 ### 4.2 Results by package
 
-| Package | Killed | Lived | Not covered |
-| --- | ---: | ---: | ---: |
-| `cmd/fbs-interlock-gateway` | 53 | 0 | 0 |
-| `internal/admin` | 109 | 0 | 0 |
-| `internal/applog` | 136 | 0 | 0 |
-| `internal/config` | 63 | 0 | 0 |
-| `internal/configstore` | 67 | 0 | 0 |
-| `internal/fbs` | 23 | 0 | 0 |
-| `internal/gateway` | 21 | 0 | 0 |
-| `internal/httpserver` | 8 | 0 | 0 |
-| `internal/process` | 7 | 0 | 0 |
-| `internal/shelly` | 251 | 0 | 0 |
-| `internal/status` | 4 | 0 | 0 |
-| `internal/testutil` | 10 | 0 | 0 |
-| `internal/updateauth` | 23 | 0 | 0 |
-| **Total** | 775 | 0 | 0 |
+| Package | Killed | Lived | Not covered | Run timed out |
+| --- | ---: | ---: | ---: | ---: |
+| `cmd/fbs-interlock-gateway` | 53 | 0 | 0 | 0 |
+| `internal/admin` | 109 | 0 | 0 | 0 |
+| `internal/applog` | 136 | 0 | 0 | 0 |
+| `internal/config` | 63 | 0 | 0 | 0 |
+| `internal/configstore` | 67 | 0 | 0 | 0 |
+| `internal/fbs` | 23 | 0 | 0 | 0 |
+| `internal/gateway` | 21 | 0 | 0 | 0 |
+| `internal/httpserver` | 8 | 0 | 0 | 0 |
+| `internal/process` | 7 | 0 | 0 | 0 |
+| `internal/shelly` | 250 | 0 | 0 | 1 |
+| `internal/status` | 4 | 0 | 0 | 0 |
+| `internal/testutil` | 10 | 0 | 0 | 0 |
+| `internal/updateauth` | 23 | 0 | 0 | 0 |
+| **Total** | 774 | 0 | 0 | 1 |
 
 ### 4.3 Results by mutation operator
 
-| Operator | Killed | Lived | Not covered |
-| --- | ---: | ---: | ---: |
-| `ARITHMETIC_BASE` | 53 | 0 | 0 |
-| `CONDITIONALS_BOUNDARY` | 62 | 0 | 0 |
-| `CONDITIONALS_NEGATION` | 504 | 0 | 0 |
-| `INCREMENT_DECREMENT` | 14 | 0 | 0 |
-| `INVERT_ASSIGNMENTS` | 6 | 0 | 0 |
-| `INVERT_LOGICAL` | 121 | 0 | 0 |
-| `INVERT_NEGATIVES` | 5 | 0 | 0 |
-| `REMOVE_SELF_ASSIGNMENTS` | 10 | 0 | 0 |
-| **Total** | 775 | 0 | 0 |
+| Operator | Killed | Lived | Not covered | Run timed out |
+| --- | ---: | ---: | ---: | ---: |
+| `ARITHMETIC_BASE` | 53 | 0 | 0 | 0 |
+| `CONDITIONALS_BOUNDARY` | 62 | 0 | 0 | 0 |
+| `CONDITIONALS_NEGATION` | 504 | 0 | 0 | 0 |
+| `INCREMENT_DECREMENT` | 13 | 0 | 0 | 1 |
+| `INVERT_ASSIGNMENTS` | 6 | 0 | 0 | 0 |
+| `INVERT_LOGICAL` | 121 | 0 | 0 | 0 |
+| `INVERT_NEGATIVES` | 5 | 0 | 0 | 0 |
+| `REMOVE_SELF_ASSIGNMENTS` | 10 | 0 | 0 | 0 |
+| **Total** | 774 | 0 | 0 | 1 |
 
 ### 4.4 Surviving mutations
 

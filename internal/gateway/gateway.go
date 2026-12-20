@@ -125,15 +125,6 @@ func (g *Gateway) RunVersion(ctx context.Context, version string) error {
 	// Reserve every socket before serving traffic. Never terminate another
 	// process to make a conflicting bind succeed.
 	var listeners []*httpserver.Bound
-	abort := func(err error) error {
-		if errors.Is(err, context.Canceled) {
-			err = nil
-		}
-		for _, l := range listeners {
-			err = errors.Join(err, l.Close())
-		}
-		return err
-	}
 	fbsServer := fbs.NewServer(cfg.Bind, g.SafeOutput(), g.shelly, g.statusStore)
 	for _, tool := range cfg.Tools {
 		if !tool.Enabled {
@@ -141,7 +132,7 @@ func (g *Gateway) RunVersion(ctx context.Context, version string) error {
 		}
 		l, err := fbsServer.BindTool(runCtx, tool)
 		if err != nil {
-			return abort(err)
+			return abortStartup(listeners, err)
 		}
 		listeners = append(listeners, l)
 	}
@@ -151,15 +142,25 @@ func (g *Gateway) RunVersion(ctx context.Context, version string) error {
 		adminServer.SetLogExporter(logExporter)
 		l, err := adminServer.Bind(runCtx, version)
 		if err != nil {
-			return abort(err)
+			return abortStartup(listeners, err)
 		}
 		listeners = append(listeners, l)
 	}
 	if runCtx.Err() != nil {
-		return abort(nil)
+		return abortStartup(listeners, nil)
 	}
 
 	return serveListeners(runCtx, cancel, listeners, restartRequested, enabledCount, adminAddr)
+}
+
+func abortStartup(listeners []*httpserver.Bound, err error) error {
+	if errors.Is(err, context.Canceled) {
+		err = nil
+	}
+	for _, l := range listeners {
+		err = errors.Join(err, l.Close())
+	}
+	return err
 }
 
 // serveListeners owns the bound sockets until every server has stopped.

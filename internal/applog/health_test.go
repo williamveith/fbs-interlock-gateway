@@ -5,6 +5,7 @@ import (
 	"log"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -66,4 +67,41 @@ func TestHealthLogWithoutArchive(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("sampler failed to stop")
 	}
+}
+
+func TestHealthSamplerWithArchive(t *testing.T) {
+	a := new(AsyncStore)
+	a.dropped.Store(17)
+	if got := a.ExportFilename(time.Date(2026, 1, 1, 2, 0, 0, 0, time.FixedZone("plus2", 7200))); got != "logs-20260101T000000Z.log" {
+		t.Fatal(got)
+	}
+	sink := make(healthSink, 1)
+	defer log.SetOutput(log.Writer())
+	log.SetOutput(sink)
+	stop := StartHealthLog(a)
+	stop()
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); logHealth(ctx, a, 10*time.Millisecond) }()
+	defer func() { cancel(); <-done }()
+	select {
+	case line := <-sink:
+		if !strings.Contains(line, "archive_dropped_total=17") {
+			t.Fatal(line)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("missing health sample")
+	}
+}
+
+func TestFlushBackpressureDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := &AsyncStore{queue: make(chan archiveJob, 1)}
+		a.queue <- archiveJob{}
+		ctx, cancel := context.WithTimeout(t.Context(), 12*time.Millisecond)
+		defer cancel()
+		if err := a.Flush(ctx); err != context.DeadlineExceeded {
+			t.Fatalf("blocked flush = %v", err)
+		}
+	})
 }

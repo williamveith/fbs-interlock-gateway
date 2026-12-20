@@ -422,7 +422,7 @@ func withTestPublicKey(t *testing.T, publicKey ed25519.PublicKey) {
 	updateSigningPublicKeyPEM = encodePublicKeyPEM(t, publicKey)
 }
 
-func encodePublicKeyPEM(t *testing.T, publicKey ed25519.PublicKey) []byte {
+func encodePublicKeyPEM(t *testing.T, publicKey any) []byte {
 	t.Helper()
 
 	der, err := x509.MarshalPKIXPublicKey(publicKey)
