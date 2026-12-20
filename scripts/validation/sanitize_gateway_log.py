@@ -51,6 +51,7 @@ from datetime import datetime, timedelta
 from statistics import mean, median
 from urllib.parse import quote
 from pathlib import Path
+from sync_readme import sync_readme
 from tempfile import NamedTemporaryFile
 
 TS = r"\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}"
@@ -1172,6 +1173,7 @@ def publish_with_report(report, outputs, touched, input_path):
             print(f"Updated {report}")
         else:
             print(f"Production report already current: {report}")
+        sync_readme(report)
     finally:
         if temp:
             temp.unlink(missing_ok=True)
