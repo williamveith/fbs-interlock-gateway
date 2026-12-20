@@ -17,6 +17,7 @@ from decimal import Decimal
 import math
 import os
 from pathlib import Path
+from sync_readme import sync_readme
 import re
 import shlex
 import stat
@@ -430,6 +431,7 @@ def main() -> int:
             if content != original:
                 print("Fuzzing report is out of date.", file=sys.stderr)
                 return 1
+            sync_readme(args.report, check=True)
             print(f"Fuzzing report is current. Campaign: {c.status}")
             return 0
         if content != original:
@@ -437,6 +439,7 @@ def main() -> int:
             print(f"Updated {args.report}. Campaign: {c.status}")
         else:
             print(f"No changes needed. Campaign: {c.status}")
+        sync_readme(args.report)
         return 0
     except (OSError, UnicodeError, ValueError) as exc:
         print(f"Cannot update fuzzing report: {exc}", file=sys.stderr)

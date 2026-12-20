@@ -1249,18 +1249,40 @@ The private `pki/` tree is ignored by Git. Do not commit generated CA material, 
 
 ## Production Validation
 
-The [Production Performance and Validation Report](<docs/validation/Production Performance and Validation Report.md>) documents the gateway's observed behavior under actual production workloads and network conditions. It covers request completion, downstream operational reliability, response-time distributions, arrival bursts, fault isolation, restart recovery, and, where available, process-health telemetry.
+The [Production Performance and Validation Report](<docs/validation/Production Performance and Validation Report.md>)
+documents the gateway's observed behavior under actual production
+workloads and network conditions, alongside automated fuzz testing
+and software validation results.
 
-| Production dataset | Observation period | Matched FBS requests | Recorded response completion | Adjusted operational success |
-| --- | --- | ---: | ---: | ---: |
-| [`v4.1.0-11-g19750ea`](docs/validation/logs/sanitized-logs-v4.1.0.logs) | October 20 – December 12, 2026 | 11,972 | 100.00% | 99.77% |
-| [`v4.2.0-1-gb730a6c`](docs/validation/logs/sanitized-logs-v4.2.0.logs) | December 16–17, 2026 | 131 | 100.00% | 100.00% |
+<!-- VALIDATION_SUMMARY_START -->
 
-Adjusted operational success excludes only requests to interlocks confirmed to be intentionally unplugged, while retaining other downstream failures. The newer dataset also includes CPU, resident memory, Go heap, goroutine, garbage collection, and archive-drop telemetry.
+| Evidence | Result |
+| --- | ---: |
+| Production observation windows | 2 |
+| Recorded production FBS requests | 13,682 |
+| Matched outgoing response records | 13,682 (100.00%) |
+| Successful downstream operations | 11,908 |
+| Confirmed intentionally disconnected interlock requests | 1,556 |
+| Other terminal downstream failures | 218 |
+| Adjusted downstream success | 11,908 / 12,126 (98.20%) |
+| Fuzz targets passed | 24 / 24 (PASS) |
+| Reported fuzz executions | 139,300,286 |
+| New interesting fuzz inputs | 135 |
 
-These are observational production results, not controlled saturation tests, independently measured availability, or verification of physical relay state. The two datasets cover different builds, observation periods, and workloads. Refer to the validation report for the complete results, calculation methodology, and limitations.
+<!-- VALIDATION_SUMMARY_END -->
 
-The supporting exports are maintained under `docs/validation/logs/` and processed using [`scripts/validation/sanitize_gateway_log.py`](scripts/validation/sanitize_gateway_log.py). Raw production logs and private deployment identifiers must not be committed.
+Adjusted downstream success excludes only requests to interlocks
+confirmed to be intentionally disconnected, while retaining all
+other downstream failures.
+
+Production results are observational and do not establish controlled
+saturation limits, independently measured availability, or physical
+relay state. Refer to the validation report for the complete results,
+calculation methodology, and limitations.
+
+The supporting exports are maintained under
+[`docs/validation/logs/`](docs/validation/logs/).
+Raw production logs and private deployment identifiers must not be committed.
 
 # Building Deployment Packages
 
