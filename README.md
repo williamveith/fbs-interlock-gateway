@@ -1498,8 +1498,8 @@ and software validation results.
 | Other terminal downstream failures | 218 |
 | Adjusted downstream success | 11,908 / 12,126 (98.20%) |
 | Fuzz targets passed | 24 / 24 (PASS) |
-| Reported fuzz executions | 139,300,286 |
-| New interesting fuzz inputs | 135 |
+| Reported fuzz executions | 335,115,124 |
+| New interesting fuzz inputs | 3,436 |
 
 <!-- VALIDATION_SUMMARY_END -->
 
