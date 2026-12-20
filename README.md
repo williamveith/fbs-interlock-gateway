@@ -250,7 +250,7 @@ config:
     fontFamily: Arial, sans-serif
 ---
 flowchart TD
-    A["Source commit on main"]
+    A("Source commit on main")
     B["Pinned reusable trusted builder"]
     C["Validated release binaries<br/>and SHA-256 files"]
     D["SLSA v1 provenance<br/>via GitHub OIDC / Sigstore"]
