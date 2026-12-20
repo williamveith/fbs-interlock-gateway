@@ -188,15 +188,59 @@ Use this README for gateway application behavior and architecture, including the
 
 The gateway controls access signals, but it is not a substitute for hardware safety controls.
 
-```text
-FBS server
-  -> host firewall source restriction
-  -> gateway tool listener
-  -> Shelly RPC over HTTP or HTTPS
-       -> optional mutual TLS
-       -> optional Digest Authentication
-  -> Shelly relay or network interlock
-  -> tool monitor / enable / interlock circuit
+```mermaid
+---
+config:
+  flowchart:
+    wrappingWidth: 300
+    nodeSpacing: 40
+    rankSpacing: 40
+    padding: 15
+    curve: basis
+    useMaxWidth: true
+  themeVariables:
+    fontSize: 15px
+    fontFamily: Arial, sans-serif
+---
+flowchart TD
+    A("FBS Server")
+    B("Host firewall<br/>Source restrictions")
+    C("Gateway tool listener")
+    D("Shelly RPC client")
+    E("HTTP")
+    F("HTTPS")
+    G("Optional mutual TLS")
+    H("Optional Digest Authentication")
+    I("Shelly relay or network interlock")
+    J("Tool monitor, enable<br/>or interlock circuit")
+
+    A --> B --> C --> D
+    D --> E
+    D --> F
+    F -.-> G
+    G --> I
+    F --> I
+    E --> I
+    D -.-> H
+    H -.-> I
+    I --> J
+
+    classDef source fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
+    classDef build fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
+    classDef verify fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
+    classDef security fill:#e0e7ff,stroke:#4f46e5,stroke-width:1.5px,color:#312e81
+    classDef device fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
+    classDef gateway fill:#ccfbf1,stroke:#0f766e,stroke-width:1.5px,color:#134e4a
+
+    class A source
+    class B verify
+    class C,D build
+    class E,F source
+    class G,H security
+    class I device
+    class J gateway
+
+    linkStyle default stroke:#64748b,stroke-width:2px
 ```
 
 Important operational rules:
@@ -251,17 +295,17 @@ config:
 ---
 flowchart TD
     A("Source commit on main")
-    B["Pinned reusable trusted builder"]
-    C["Validated release binaries<br/>and SHA-256 files"]
-    D["SLSA v1 provenance<br/>via GitHub OIDC / Sigstore"]
-    E["Publish job re-verifies provenance"]
-    F["Ed25519-signs each<br/>authenticated .sha256 file"]
-    G["Verifies the embedded<br/>updater public key"]
-    H["Creates and locally verifies<br/>a GPG-signed tag"]
-    I["Immutable GitHub Release"]
-    J["Release attestation"]
-    K["Exact asset attestation verification"]
-    L["Installed gateway verifies .sha256.sig<br/>before trusting an update checksum"]
+    B("Pinned reusable trusted builder")
+    C("Validated release binaries<br/>and SHA-256 files")
+    D("SLSA v1 provenance<br/>via GitHub OIDC / Sigstore")
+    E("Publish job re-verifies provenance")
+    F("Ed25519-signs each<br/>authenticated .sha256 file")
+    G("Verifies the embedded<br/>updater public key")
+    H("Creates and locally verifies<br/>a GPG-signed tag")
+    I("Immutable GitHub Release")
+    J("Release attestation")
+    K("Exact asset attestation verification")
+    L("Installed gateway verifies .sha256.sig<br/>before trusting an update checksum")
 
     A --> B
     B --> C
@@ -779,11 +823,53 @@ Disabled tools remain visible in configuration and status data but are not conta
 
 The Admin UI is not a second device-control loop.
 
-```text
-FBS request
-  -> Shelly operation
-  -> gateway records the result for that tool
-  -> browser reads the in-memory snapshot
+```mermaid
+---
+config:
+  flowchart:
+    wrappingWidth: 300
+    nodeSpacing: 40
+    rankSpacing: 40
+    padding: 15
+    curve: basis
+    useMaxWidth: true
+  themeVariables:
+    fontSize: 15px
+    fontFamily: Arial, sans-serif
+---
+flowchart TD
+    A("FBS request")
+    B("Manual Refresh Status")
+    C("Individual Shelly operation")
+    D("Fleet-wide status scan<br/>Up to 32 workers")
+    E("Record affected tool result")
+    F("Publish each completed result")
+    G("Shared in-memory status store")
+    H("Admin browser<br/>Poll every 3 seconds")
+    I("Live Status display")
+
+    A --> C --> E
+    B --> D --> F
+    E --> G
+    F --> G
+    H -->|Read snapshot| G
+    G -->|Return cached status| I
+
+    classDef source fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
+    classDef build fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
+    classDef admin fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
+    classDef store fill:#e0e7ff,stroke:#4f46e5,stroke-width:1.5px,color:#312e81
+    classDef success fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
+    classDef gateway fill:#ccfbf1,stroke:#0f766e,stroke-width:1.5px,color:#134e4a
+
+    class A source
+    class B,D,H admin
+    class C build
+    class E,F success
+    class G store
+    class I gateway
+
+    linkStyle default stroke:#64748b,stroke-width:2px
 ```
 
 An ordinary browser status poll does not contact a Shelly. This preserves a near-live operational view without restoring the previous fleet-wide status scan every three seconds.
@@ -824,6 +910,65 @@ Admin status probes use a distinct low-priority Shelly operation:
 - the canceled Admin probe preserves the existing row instead of recording a false connectivity error
 - the FBS status or command result updates the same shared row the Admin probe was attempting to refresh
 - Digest nonce use and relay operations remain serialized because only one actual Shelly RPC is active per device
+
+```mermaid
+---
+config:
+  flowchart:
+    wrappingWidth: 300
+    nodeSpacing: 40
+    rankSpacing: 40
+    padding: 15
+    curve: basis
+    useMaxWidth: true
+  themeVariables:
+    fontSize: 15px
+    fontFamily: Arial, sans-serif
+---
+flowchart TD
+    A("Incoming device operation")
+    B{"Request type?"}
+    C("FBS operation")
+    D("Admin status probe")
+    E{"Active Admin probe<br/>on same device?"}
+    F("Cancel Admin probe<br/>Preserve existing status")
+    G{"Device available?"}
+    H("Skip probe<br/>Do not queue")
+    I("Acquire serialized device slot")
+    J("Execute Shelly RPC")
+    K("Update shared status")
+    L("Release device slot")
+
+    A --> B
+    B -->|FBS| C
+    B -->|Admin| D
+    C --> E
+    E -->|Yes| F
+    E -->|No| I
+    F --> I
+    D --> G
+    G -->|No| H
+    G -->|Yes| I
+    I --> J --> K --> L
+
+    classDef source fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
+    classDef build fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
+    classDef verify fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
+    classDef control fill:#e0e7ff,stroke:#4f46e5,stroke-width:1.5px,color:#312e81
+    classDef success fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
+    classDef cancel fill:#ffe4e6,stroke:#e11d48,stroke-width:1.5px,color:#881337
+    classDef gateway fill:#ccfbf1,stroke:#0f766e,stroke-width:1.5px,color:#134e4a
+
+    class A source
+    class B,E,G verify
+    class C build
+    class D,I control
+    class F,H cancel
+    class J,K success
+    class L gateway
+
+    linkStyle default stroke:#64748b,stroke-width:2px
+```
 
 FBS requests take priority over Admin probes. The time it takes a canceled probe to release the device slot counts toward the FBS per-attempt timeout.
 
@@ -1031,13 +1176,69 @@ Fresh platform installers and generated service wrappers pass both the legacy YA
 
 For example, the Linux service uses these paths.
 
-```text
+```bash
 fbs-interlock-gateway \
   -config /etc/fbs-interlock-gateway/config.yaml \
   -db /var/lib/fbs-interlock-gateway/gateway.sqlite3
 ```
 
 Windows `start.bat` and macOS `start.sh` likewise pass explicit `-config` and `-db` paths. The binary also accepts `FBS_GATEWAY_DB_PATH` when `-db` is omitted. If neither is supplied, the database defaults to `gateway.sqlite3` beside the selected `config.yaml`.
+
+```mermaid
+---
+config:
+  flowchart:
+    wrappingWidth: 300
+    nodeSpacing: 40
+    rankSpacing: 40
+    padding: 15
+    curve: basis
+    useMaxWidth: true
+  themeVariables:
+    fontSize: 15px
+    fontFamily: Arial, sans-serif
+---
+flowchart TD
+    A("Gateway startup")
+    B("Open SQLite database")
+    C("Apply schema migrations<br/>and integrity checks")
+    D{"Settings already exist?"}
+    E("Load legacy config.yaml")
+    F("Resolve relative TLS paths")
+    G{"Configuration and<br/>TLS files valid?"}
+    H("Stop initialization<br/>Correct files and retry")
+    I("Commit initial configuration<br/>in one transaction")
+    J("Read committed SQLite snapshot")
+    K("Initialize gateway services")
+    L("Bind configured listeners")
+
+    A --> B --> C --> D
+    D -->|Yes| J
+    D -->|No| E
+    E --> F --> G
+    G -->|No| H
+    G -->|Yes| I
+    I --> J
+    J --> K --> L
+
+    classDef source fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
+    classDef build fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
+    classDef verify fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
+    classDef store fill:#e0e7ff,stroke:#4f46e5,stroke-width:1.5px,color:#312e81
+    classDef failure fill:#ffe4e6,stroke:#e11d48,stroke-width:1.5px,color:#881337
+    classDef success fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
+    classDef gateway fill:#ccfbf1,stroke:#0f766e,stroke-width:1.5px,color:#134e4a
+
+    class A source
+    class B,C,I,J store
+    class D,G verify
+    class E,F build
+    class H failure
+    class K success
+    class L gateway
+
+    linkStyle default stroke:#64748b,stroke-width:2px
+```
 
 1. Open and configure SQLite, apply supported schema migrations and run `PRAGMA quick_check(1)`.
 2. If settings already exist, read settings and tools from one committed snapshot. The gateway ignores manual edits to `config.yaml`.
@@ -1058,7 +1259,7 @@ Both subcommands accept `-db`. If omitted, they use `FBS_GATEWAY_DB_PATH` or fal
 
 Export a complete snapshot to a protected directory. Omitting `-output` or passing `-output -` writes YAML to standard output, including passwords unless redaction is requested.
 
-```text
+```bash
 fbs-interlock-gateway config export \
   -db /var/lib/fbs-interlock-gateway/gateway.sqlite3 \
   -output fleet.yaml
@@ -1066,7 +1267,7 @@ fbs-interlock-gateway config export \
 
 A redacted export for review can be created with:
 
-```text
+```bash
 fbs-interlock-gateway config export \
   -db /var/lib/fbs-interlock-gateway/gateway.sqlite3 \
   -output fleet-redacted.yaml \
@@ -1077,7 +1278,7 @@ Redaction substitutes `REDACTED` for stored passwords. Keep redacted files for r
 
 Stop the supervised gateway before a CLI import. The Admin revision check is local to one process. Keep a protected, unredacted export of the last known good configuration and review the replacement against the [YAML import rules](#yaml-import-rules). Then import the complete file.
 
-```text
+```bash
 fbs-interlock-gateway config import \
   -db /var/lib/fbs-interlock-gateway/gateway.sqlite3 \
   -input fleet.yaml
@@ -1790,35 +1991,62 @@ Production installers enable managed hourly release checks. Development installe
 
 The update protocol is deliberately lightweight. Every normal hourly check downloads only the architecture-specific `.sha256` file and its **64-byte Ed25519 detached signature**. The multi-megabyte executable is downloaded only when the authenticated SHA differs from the installed executable.
 
-```text
-hourly check
-    |
-    +-> download <asset>.sha256
-    +-> download <asset>.sha256.sig
-    |
-    v
-CURRENT installed gateway
-verify-update-checksum
-    |
-    +-> invalid signature / asset / SHA -> fail closed
-    |
-    v
-compare installed SHA
-    |
-    +-> same -> no binary download
-    |
-    v
-download candidate
-    |
-    +-> SHA must match authenticated checksum
-    +-> candidate version must be stable SemVer
-    +-> authenticated downgrade is rejected
-    |
-    v
-stage and verify -> record prior state -> stop -> verify backups -> replace and verify
-    |
-    +-> failure before replacement -> resume prior service state
-    +-> failure after replacement -> restore previous files and service state
+```mermaid
+---
+config:
+  flowchart:
+    wrappingWidth: 300
+    nodeSpacing: 40
+    rankSpacing: 40
+    padding: 15
+    curve: basis
+    useMaxWidth: true
+  themeVariables:
+    fontSize: 15px
+    fontFamily: Arial, sans-serif
+---
+flowchart TD
+    A("Hourly update check")
+    B("Download .sha256")
+    C("Download .sha256.sig")
+    D("Installed gateway verifies<br/>Ed25519 signature")
+    E{"Valid signature, asset<br/>and checksum?"}
+    F("Reject update")
+    G{"Installed SHA-256<br/>matches?"}
+    H("No binary download")
+    I("Download candidate binary")
+    J{"Candidate checksum<br/>matches?"}
+    K("Reject candidate")
+    L("Proceed with platform<br/>update procedure")
+
+    A --> B
+    A --> C
+    B --> D
+    C --> D
+    D --> E
+    E -->|No| F
+    E -->|Yes| G
+    G -->|Yes| H
+    G -->|No| I
+    I --> J
+    J -->|No| K
+    J -->|Yes| L
+
+    classDef source fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
+    classDef build fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
+    classDef verify fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
+    classDef success fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
+    classDef failure fill:#ffe4e6,stroke:#e11d48,stroke-width:1.5px,color:#881337
+    classDef gateway fill:#ccfbf1,stroke:#0f766e,stroke-width:1.5px,color:#134e4a
+
+    class A source
+    class B,C,I build
+    class D,E,G,J verify
+    class F,K failure
+    class H success
+    class L gateway
+
+    linkStyle default stroke:#64748b,stroke-width:2px
 ```
 
 The updaters do not require GitHub CLI, Cosign, GPG, OpenSSL, or another signature-verification package on deployed hosts. Ed25519 verification is performed by the already-installed gateway executable using Go's standard-library implementation and the embedded update-trust public key.
