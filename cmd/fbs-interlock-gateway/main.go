@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/williamveith/fbs-interlock-gateway/internal/admin"
 	"github.com/williamveith/fbs-interlock-gateway/internal/applog"
 	"github.com/williamveith/fbs-interlock-gateway/internal/config"
 	"github.com/williamveith/fbs-interlock-gateway/internal/configstore"
@@ -29,27 +30,33 @@ var (
 )
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "verify-update-checksum" {
-		checksum, err := updateauth.VerifyUpdateChecksumCommand(os.Args[2:])
+	os.Exit(runCLI(os.Args))
+}
+
+func runCLI(argv []string) int {
+	if len(argv) > 1 && argv[1] == "verify-update-checksum" {
+		checksum, err := updateauth.VerifyUpdateChecksumCommand(argv[2:])
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "ERROR: %v\n", err)
-			os.Exit(1)
+			return 1
 		}
 		fmt.Println(checksum)
-		return
+		return 0
 	}
 
-	if len(os.Args) > 1 && os.Args[1] == "config" {
-		if err := runConfigCommand(os.Args[2:]); err != nil {
+	if len(argv) > 1 && argv[1] == "config" {
+		if err := runConfigCommand(argv[2:]); err != nil {
 			fmt.Fprintf(os.Stderr, "ERROR: %v\n", err)
-			os.Exit(1)
+			return 1
 		}
-		return
+		return 0
 	}
 
-	if err := runGateway(os.Args[1:]); err != nil {
-		log.Fatal(err)
+	if err := runGateway(argv[1:]); err != nil {
+		log.Print(err)
+		return 1
 	}
+	return 0
 }
 
 func runGateway(args []string) (runErr error) {
@@ -90,11 +97,7 @@ func runGateway(args []string) (runErr error) {
 				log.Printf("gateway exiting with error: %v", runErr)
 			}
 			log.SetOutput(previousLogWriter)
-			drainCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			if closeErr := asyncArchive.Close(drainCtx); closeErr != nil {
-				fmt.Fprintf(os.Stderr, "WARNING: close portable log archive: %v\n", closeErr)
-			}
+			drainArchive(asyncArchive.Close, os.Stderr)
 		}()
 	}
 
@@ -131,13 +134,27 @@ func runGateway(args []string) (runErr error) {
 	defer stop()
 
 	app := gateway.NewWithStore(cfg, store, adminAddr)
-	if asyncArchive != nil {
-		app.SetLogExporter(asyncArchive)
-	}
+	app.SetLogExporter(archiveExporter(asyncArchive))
 
 	stopHealth := applog.StartHealthLog(asyncArchive)
 	defer stopHealth()
 	return app.RunVersion(ctx, version)
+}
+
+// Keep the interface nil when the archive could not be opened.
+func archiveExporter(archive *applog.AsyncStore) admin.LogExporter {
+	if archive == nil {
+		return nil
+	}
+	return archive
+}
+
+func drainArchive(closeArchive func(context.Context) error, warnings io.Writer) {
+	drainCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if closeErr := closeArchive(drainCtx); closeErr != nil {
+		fmt.Fprintf(warnings, "WARNING: close portable log archive: %v\n", closeErr)
+	}
 }
 
 func loadOrMigrate(store *configstore.Store, legacyConfigPath string) (config.Config, bool, error) {

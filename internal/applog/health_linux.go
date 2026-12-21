@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"os"
-	"strconv"
 )
 
 func residentBytes(_ context.Context) (uint64, bool) {
@@ -13,10 +12,13 @@ func residentBytes(_ context.Context) (uint64, bool) {
 	if err != nil {
 		return 0, false
 	}
+	return statmRSS(data)
+}
+
+func statmRSS(data []byte) (uint64, bool) {
 	fields := bytes.Fields(data)
 	if len(fields) < 2 {
 		return 0, false
 	}
-	pages, err := strconv.ParseUint(string(fields[1]), 10, 64)
-	return pages * uint64(os.Getpagesize()), err == nil
+	return parseRSS(string(fields[1]), uint64(os.Getpagesize()))
 }

@@ -254,6 +254,10 @@ VENV_PYTHON = $(VENV_DIR)/$(if $(wildcard $(VENV_DIR)/Scripts/python.exe),Script
 	fuzz \
 	fuzz-report \
 	fuzz-run \
+	mutation \
+	mutation-run \
+	mutation-report \
+	mutation-check \
 	test \
 	test-race \
 	test-update \
@@ -996,6 +1000,34 @@ build-check:
 
 govulncheck:
 	go tool govulncheck ./...
+
+mutation:
+	@mkdir -p docs/validation/logs
+	@bash -o pipefail -c 'tmp=$$(mktemp /tmp/gateway-mutation.XXXXXXXX) || exit 1; \
+	trap "rm -f -- $$tmp" EXIT; \
+	{ \
+		printf "%s version=%s commit=%s date=%s\n" "$(APP)" "$(VERSION)" "$(COMMIT)" "$(DATE)"; \
+		printf "mutation_started=%s\n" "$$(date -u +%Y-%m-%dT%H:%M:%SZ)"; \
+		go version; \
+		test_status=0; \
+		$(MAKE) --no-print-directory mutation-run || test_status=$$?; \
+		printf "mutation_finished=%s exit_status=%s\n" "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$$test_status"; \
+		exit "$$test_status"; \
+	} 2>&1 | tee "$$tmp"; \
+	test_status=$$?; \
+	if [ "$$test_status" -ne 0 ]; then \
+		mv "$$tmp" docs/validation/logs/logs-mutation.failed.log; exit "$$test_status"; \
+	fi; \
+	$(MAKE) --no-print-directory mutation-report MUTATION_INPUT="$$tmp"'
+
+mutation-run:
+	go tool gremlins unleash
+
+mutation-report: python-env
+	@"$(VENV_PYTHON)" scripts/validation/update_mutation_report.py $(if $(MUTATION_INPUT),--publish "$(MUTATION_INPUT)")
+
+mutation-check: python-env
+	@"$(VENV_PYTHON)" scripts/validation/update_mutation_report.py --check
 
 fuzz:
 	@mkdir -p docs/validation/logs

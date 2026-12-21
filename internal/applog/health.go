@@ -36,6 +36,10 @@ func cpuPercent(prev, now counters) string {
 	return strconv.FormatFloat(100*float64(now.cpu-prev.cpu)/float64(elapsed), 'f', 2, 64)
 }
 
+func (now counters) deltas(prev counters) (allocated, cycles uint64) {
+	return now.allocated - prev.allocated, now.cycles - prev.cycles
+}
+
 func logHealth(ctx context.Context, archive *AsyncStore, interval time.Duration) {
 	// Reuse the narrow set of runtime metrics. No forced GC or heap walk.
 	samples := []metrics.Sample{
@@ -70,10 +74,11 @@ func logHealth(ctx context.Context, archive *AsyncStore, interval time.Duration)
 			if archive != nil {
 				dropped = strconv.FormatUint(archive.Dropped(), 10)
 			}
+			allocated, cycles := now.deltas(prev)
 			log.Printf("PROCESS_HEALTH interval_ms=%d cpu_percent=%s rss_bytes=%s heap_bytes=%d alloc_bytes_delta=%d goroutines=%d gc_cycles_delta=%d gc_cycles_total=%d gc_cpu_seconds_est_total=%.6f archive_dropped_total=%s",
 				now.at.Sub(prev.at).Milliseconds(), cpuPercent(prev, now), rss,
-				samples[2].Value.Uint64(), now.allocated-prev.allocated, samples[3].Value.Uint64(),
-				now.cycles-prev.cycles, now.cycles, samples[4].Value.Float64(), dropped)
+				samples[2].Value.Uint64(), allocated, samples[3].Value.Uint64(),
+				cycles, now.cycles, samples[4].Value.Float64(), dropped)
 			prev = now
 		}
 	}

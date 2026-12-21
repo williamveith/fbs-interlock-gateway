@@ -105,7 +105,7 @@ func certificateState(tool status.ToolStatus, client CertificateClient, now time
 
 	remaining := info.NotAfter.Sub(now)
 	daysRemaining := int(remaining / (24 * time.Hour))
-	if remaining > 0 && remaining%(24*time.Hour) != 0 {
+	if remaining%(24*time.Hour) > 0 {
 		daysRemaining++
 	}
 	state := "valid"
@@ -256,23 +256,7 @@ func (s *Server) Bind(ctx context.Context, version string) (*httpserver.Bound, e
 
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("/api/ready", func(w http.ResponseWriter, r *http.Request) {
-		setAPINoStoreHeaders(w)
-		if r.Method != http.MethodGet {
-			w.Header().Set("Allow", http.MethodGet)
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		// HTTP handlers otherwise keep their own contexts while draining.
-		if ctx.Err() != nil {
-			http.Error(w, "gateway stopping", http.StatusServiceUnavailable)
-			return
-		}
-		writeJSON(w, http.StatusOK, struct {
-			Ready   bool   `json:"ready"`
-			Version string `json:"version"`
-		}{true, version})
-	})
+	mux.HandleFunc("/api/ready", readinessHandler(ctx, version))
 	mux.HandleFunc("/api/config", s.handleConfig)
 	mux.HandleFunc("/api/status", s.handleStatus)
 	mux.HandleFunc("/api/logs/export", s.handleLogExport)
@@ -301,6 +285,26 @@ func (s *Server) Bind(ctx context.Context, version string) (*httpserver.Bound, e
 	}
 	bound.AfterServe = s.stopRefresh
 	return bound, nil
+}
+
+func readinessHandler(ctx context.Context, version string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		setAPINoStoreHeaders(w)
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", http.MethodGet)
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		// HTTP handlers otherwise keep their own contexts while draining.
+		if ctx.Err() != nil {
+			http.Error(w, "gateway stopping", http.StatusServiceUnavailable)
+			return
+		}
+		writeJSON(w, http.StatusOK, struct {
+			Ready   bool   `json:"ready"`
+			Version string `json:"version"`
+		}{true, version})
+	}
 }
 
 func (s *Server) handleConfig(
@@ -697,7 +701,7 @@ func (s *Server) collectStatuses(ctx context.Context) error {
 	var workers sync.WaitGroup
 	workers.Add(workerCount)
 
-	for worker := 0; worker < workerCount; worker++ {
+	for range workerCount {
 		go func() {
 			defer workers.Done()
 

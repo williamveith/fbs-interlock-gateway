@@ -11,9 +11,19 @@ func KillPort(port int) error {
 		return fmt.Errorf("invalid port %d", port)
 	}
 
+	cmd := listenerCommand(runtime.GOOS, port)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("failed to kill listener on port %d: %w: %s", port, err, string(output))
+	}
+
+	return nil
+}
+
+func listenerCommand(platform string, port int) *exec.Cmd {
 	var cmd *exec.Cmd
 
-	if runtime.GOOS == "windows" {
+	if platform == "windows" {
 		script := fmt.Sprintf(`Get-NetTCPConnection -LocalPort %d -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force }`, port)
 		cmd = exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", script)
 	} else {
@@ -21,10 +31,5 @@ func KillPort(port int) error {
 		cmd = exec.Command("bash", "-c", script)
 	}
 
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("failed to kill listener on port %d: %w: %s", port, err, string(output))
-	}
-
-	return nil
+	return cmd
 }

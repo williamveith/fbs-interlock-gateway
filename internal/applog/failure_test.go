@@ -198,3 +198,74 @@ func TestExportInterruptionsLeaveArchiveUsable(t *testing.T) {
 		t.Fatalf("export retry failed: %v", err)
 	}
 }
+
+func TestUnavailableArchive(t *testing.T) {
+	var s *Store
+	var a *AsyncStore
+	for _, w := range []io.Writer{s, a} {
+		if n, err := w.Write([]byte("log")); err != nil || n != 3 {
+			t.Errorf("write = %d, %v", n, err)
+		}
+	}
+	if s.Export(t.Context(), io.Discard) == nil || a.Flush(t.Context()) == nil || a.Close(t.Context()) != nil {
+		t.Fatal("incorrect disabled archive behavior")
+	}
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{" ", filepath.Join(file, "dir")} {
+		if store, err := Open(path, DefaultOptions()); err == nil {
+			store.Close()
+			t.Fatalf("opened %q", path)
+		}
+	}
+	broken := &Store{dir: file}
+	if err := broken.Export(t.Context(), io.Discard); err == nil || !strings.Contains(err.Error(), "read application log directory") {
+		t.Fatalf("export: %v", err)
+	}
+}
+
+func TestExportSnapshotDisappears(t *testing.T) {
+	s, err := Open(t.TempDir(), DefaultOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := s.currentPath
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dst := exportWriter(func(p []byte) (int, error) {
+		if bytes.Contains(p, []byte("# --- ")) {
+			if err := os.Remove(name); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return len(p), nil
+	})
+	if err := s.Export(t.Context(), dst); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("missing snapshot: %v", err)
+	}
+}
+
+func TestExportCanceledBeforeFirstFile(t *testing.T) {
+	s, err := Open(t.TempDir(), DefaultOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := s.Export(ctx, io.Discard); !errors.Is(err, context.Canceled) {
+		t.Fatalf("export = %v", err)
+	}
+	if err := s.file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.rotateLocked(time.Now()); err == nil || !strings.Contains(err.Error(), "close rotated") {
+		t.Fatalf("rotation = %v", err)
+	}
+	if _, err := s.Write([]byte("after rotation\n")); err != nil {
+		t.Fatal(err)
+	}
+}

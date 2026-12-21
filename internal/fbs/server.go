@@ -65,10 +65,10 @@ func (s *Server) toolHandler(tool config.Tool) http.Handler {
 	return mux
 }
 
-func (s *Server) BindTool(ctx context.Context, tool config.Tool) (*httpserver.Bound, error) {
+func (s *Server) toolServer(tool config.Tool) *http.Server {
 	addr := net.JoinHostPort(s.bind, fmt.Sprintf("%d", tool.Port))
 
-	server := &http.Server{
+	return &http.Server{
 		Addr:              addr,
 		Handler:           s.toolHandler(tool),
 		ReadHeaderTimeout: 2 * time.Second,
@@ -79,8 +79,10 @@ func (s *Server) BindTool(ctx context.Context, tool config.Tool) (*httpserver.Bo
 		WriteTimeout: 0,
 		IdleTimeout:  30 * time.Second,
 	}
+}
 
-	bound, err := httpserver.Bind(ctx, server)
+func (s *Server) BindTool(ctx context.Context, tool config.Tool) (*httpserver.Bound, error) {
+	bound, err := httpserver.Bind(ctx, s.toolServer(tool))
 	if err != nil {
 		return nil, fmt.Errorf("bind tool=%q port=%d: %w", logTool(tool), tool.Port, err)
 	}
@@ -90,10 +92,7 @@ func (s *Server) BindTool(ctx context.Context, tool config.Tool) (*httpserver.Bo
 // Keep only a bounded, escaped name and the unique listener port in logs.
 func logTool(tool config.Tool) string {
 	const limit = 80
-	if len(tool.InterlockName) > limit {
-		return tool.InterlockName[:limit]
-	}
-	return tool.InterlockName
+	return tool.InterlockName[:min(len(tool.InterlockName), limit)]
 }
 
 func logMethod(method string) string {

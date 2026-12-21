@@ -348,7 +348,8 @@ def update_markdown(original: str, campaign: Campaign, source: str) -> str:
     headings = [
         ("summary", "## 1. Summary"), ("production", "## 2. Production machine logs"),
         ("fuzz", "## 3. Automated fuzzing logs"),
-        ("method", "## 4. Measurement methodology and limitations"),
+        ("boundary", "## 4. Automated mutation testing" if "## 4. Automated mutation testing" in original
+         else "## 4. Measurement methodology and limitations"),
     ]
     found = {}
     for name, heading in headings:
@@ -357,10 +358,10 @@ def update_markdown(original: str, campaign: Campaign, source: str) -> str:
             raise ValueError(f"expected exactly one report heading: {heading}")
         found[name] = matches[0]
     if not (found["summary"].start() < found["production"].start() <
-            found["fuzz"].start() < found["method"].start()):
+            found["fuzz"].start() < found["boundary"].start()):
         raise ValueError("unexpected report section order")
     newline = "\r\n" if "\r\n" in original else "\n"
-    old_fuzz = original[found["fuzz"].end():found["method"].start()]
+    old_fuzz = original[found["fuzz"].end():found["boundary"].start()]
     if BEGIN in old_fuzz or END in old_fuzz:
         if old_fuzz.count(BEGIN) != 1 or old_fuzz.count(END) != 1 or old_fuzz.index(BEGIN) > old_fuzz.index(END):
             raise ValueError("invalid generated fuzz section markers")
@@ -372,7 +373,7 @@ def update_markdown(original: str, campaign: Campaign, source: str) -> str:
         new_fuzz = (newline + newline + BEGIN + newline + newline
                     + render(campaign, source).replace("\n", newline) + newline
                     + END + newline + newline)
-    updated = original[:found["fuzz"].end()] + new_fuzz + original[found["method"].start():]
+    updated = original[:found["fuzz"].end()] + new_fuzz + original[found["boundary"].start():]
     s = stats(campaign.targets)
     summary = updated[found["summary"].end():found["production"].start()]
     rows = {

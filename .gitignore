@@ -14,3 +14,4 @@ __pycache__
 *.log
 !sanitized-*.log
 !docs/validation/logs/logs-fuzzing.log
+!docs/validation/logs/logs-mutation.log
