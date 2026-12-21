@@ -236,8 +236,8 @@ endif
 # ================
 # TESTING PARAMS
 # ================
-FUZZ_TIME ?= 100s
-FUZZ_PARALLEL ?= 6
+FUZZ_TIME ?= 30m
+FUZZ_PARALLEL ?= 4
 PYTHON ?= python3
 VENV_DIR := $(BUILD_DIR)/venv
 E2E_CHROMIUM = $(shell chromium --version >/dev/null 2>&1 && command -v chromium)
