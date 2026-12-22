@@ -3,7 +3,7 @@ Description=Hourly FBS Interlock Gateway update check
 
 [Timer]
 OnBootSec=5min
-OnUnitActiveSec=1h
+OnCalendar=hourly
 Persistent=true
 Unit=@APP@-update.service
 
